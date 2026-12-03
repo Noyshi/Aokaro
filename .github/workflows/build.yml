@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Noyshi
+name: build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore engine tests
+        run: dotnet restore tests/EngineTests/EngineTests.csproj
+      - name: Run engine tests
+        run: dotnet run --project tests/EngineTests/EngineTests.csproj -c Release --no-restore
+      - name: Restore release checks
+        run: dotnet restore winui-tests/Aokaro.Checks.csproj
+      - name: Run release checks
+        run: dotnet run --project winui-tests/Aokaro.Checks.csproj -c Release --no-restore
+      - name: Restore desktop
+        run: dotnet restore winui/Aokaro.csproj
+      - name: Build desktop
+        run: dotnet build winui/Aokaro.csproj -c Release --no-restore

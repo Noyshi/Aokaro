@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Noyshi
+name: 功能建议
+description: 提出新功能、界面改进或工作流优化
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先描述要解决的问题，再描述你希望的方案。较大的改动建议先讨论范围，避免实现方向不一致。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 现在哪里不方便？在什么场景下会遇到？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+      description: 界面、交互或数据层面的具体建议
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 游戏库 / 扫描
+        - 存档备份与还原
+        - 元数据来源
+        - 界面与主题
+        - 安装、更新与发布
+        - 文档与开发体验
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 截图、参考实现或相关 Issue
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索现有 Issue，没有找到相同建议
+          required: true

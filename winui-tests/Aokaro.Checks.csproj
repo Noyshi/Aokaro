@@ -1,0 +1,34 @@
+<!-- Copyright (c) 2026 Noyshi -->
+
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../winui/Library.cs" Link="Library.cs" />
+    <Compile Include="../winui/EngineConfig.cs" Link="EngineConfig.cs" />
+    <Compile Include="../winui/RenpyMetadata.cs" Link="RenpyMetadata.cs" />
+    <Compile Include="../winui/Steam.cs" Link="Steam.cs" />
+    <Compile Include="../winui/Snapshots.cs" Link="Snapshots.cs" />
+    <Compile Include="../winui/Restore.cs" Link="Restore.cs" />
+    <Compile Include="../winui/Storage.cs" Link="Storage.cs" />
+    <Compile Include="../winui/LibraryOrdering.cs" Link="LibraryOrdering.cs" />
+    <Compile Include="../winui/GameMetadata.cs" Link="GameMetadata.cs" />
+    <Compile Include="../winui/ArtworkDimensions.cs" Link="ArtworkDimensions.cs" />
+    <Compile Include="../winui/ArtworkEncoding.cs" Link="ArtworkEncoding.cs" />
+    <Compile Include="../winui/CustomGameArtwork.cs" Link="CustomGameArtwork.cs" />
+    <Compile Include="../winui/TouchGalMetadata.cs" Link="TouchGalMetadata.cs" />
+    <Compile Include="../winui/MetadataCache.cs" Link="MetadataCache.cs" />
+    <Compile Include="../winui/MetadataSources.cs" Link="MetadataSources.cs" />
+    <Compile Include="../winui/MetadataProviders.cs" Link="MetadataProviders.cs" />
+    <Compile Include="../winui/SteamMetadata.cs" Link="SteamMetadata.cs" />
+
+
+    <EmbeddedResource Include="../catalog.json" LogicalName="Aokaro.catalog.json" />
+    <PackageReference Include="SkiaSharp" Version="4.158.0" />
+  </ItemGroup>
+</Project>
+

@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Noyshi
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/Noyshi/Aokaro/security/advisories/new
+    about: 不要公开提交可被利用的安全问题；请使用 GitHub 私密漏洞报告。
+  - name: 构建与发布文档
+    url: https://github.com/Noyshi/Aokaro/blob/main/BUILDING.md
+    about: 从源码构建、打包安装包、版本递增和发布流程。
