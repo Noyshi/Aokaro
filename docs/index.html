@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Noyshi -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="Aokaro 是 Windows x64 上的 Galgame 存档管理工具。定位存档目录、查看匹配文件，并备份与还原存档。">
+  <title>Aokaro · Galgame 存档定位与管理</title>
+  <link rel="icon" href="./assets/aokaro.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./gallery.js"></script>
+  <script defer src="./atmosphere.js"></script>
+</head>
+<body id="top">
+  <canvas class="particles" aria-hidden="true"></canvas>
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="#top"><img src="./assets/aokaro.png" alt="" width="32" height="32">Aokaro</a>
+      <nav aria-label="主导航">
+        <a href="#features">功能</a>
+        <a href="#screens">界面预览</a>
+        <a href="https://github.com/Noyshi/Aokaro">源码</a>
+      </nav>
+      <button class="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换深色主题" hidden>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.6 8.6 0 0 1 8.6 3.8a8.7 8.7 0 1 0 11.6 11.6Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg>
+      </button>
+      <a class="button quiet" href="https://github.com/Noyshi/Aokaro/releases/latest">下载</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="platform"><span class="windows" aria-hidden="true"></span>Windows x64</p>
+        <h1 id="hero-title">定位存档，<br><em>备份与还原。</em></h1>
+        <p class="intro">Aokaro 帮你找出 Galgame 存档放在哪里、目录里有哪些文件，并把存档备份到你选的位置。</p>
+        <div class="hero-actions">
+          <a class="button primary" href="https://github.com/Noyshi/Aokaro/releases/latest">下载 Aokaro</a>
+          <a class="button quiet" href="#screens">预览界面</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <div class="backplate" aria-hidden="true"></div>
+        <figure class="window">
+          <img src="./assets/library.png" alt="Aokaro 游戏库主界面，游戏卡片提供存档快捷入口" fetchpriority="high">
+        </figure>
+        <span class="visual-label">Aokaro 游戏库</span>
+      </div>
+    </section>
+
+    <section class="features wrap" id="features" aria-label="主要功能">
+      <article>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z"/><path d="M3 10h18"/></svg>
+        <h2>定位与查看存档</h2>
+        <p>根据游戏引擎和文件特征查找存档，查看匹配文件。多个位置分别显示，也可手动补充路径。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="3"/><path d="M7 9V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v4M9 14h6"/></svg>
+        <h2>备份与还原</h2>
+        <p>将存档保存为 ZIP。换设备时可选择还原目录，覆盖同名文件前会先备份。</p>
+      </article>
+      <article>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 8v8m4-8v8m4-8 2 7"/></svg>
+        <h2>集中管理游戏来源</h2>
+        <p>添加本地目录、Steam 库或单个游戏，集中浏览存档。游戏卡片也提供启动入口。</p>
+      </article>
+    </section>
+
+    <aside class="wrap compatibility" aria-label="引擎兼容性">
+      <p><strong>引擎兼容性仍在测试中。</strong> 部分游戏引擎或定制版本可能暂时无法识别。如果某款游戏没有识别到，或检测不到存档，请通过软件内「关于 → 报告错误」反馈游戏名称和版本。</p>
+    </aside>
+
+    <section class="showcase" id="screens" aria-labelledby="screen-title">
+      <div class="wrap showcase-heading">
+        <div>
+          <h2 id="screen-title">界面预览</h2>
+          <p>左右拖动浏览，点击截图查看大图。</p>
+        </div>
+        <div class="gallery-controls" hidden>
+          <button type="button" data-step="-1" aria-label="上一张"><span aria-hidden="true">‹</span></button>
+          <button type="button" data-step="1" aria-label="下一张"><span aria-hidden="true">›</span></button>
+        </div>
+      </div>
+      <div class="gallery" tabindex="0" role="region" aria-label="Aokaro 功能截图">
+        <figure class="slide">
+          <a href="./assets/home.png" aria-label="放大首页截图"><img src="./assets/home.png" alt="Aokaro 首页的作品轮播与游戏卡片" loading="lazy" draggable="false"></a>
+          <figcaption><strong>首页</strong><span>从最近游玩的推荐开始</span></figcaption>
+        </figure>
+        <figure class="slide">
+          <a href="./assets/locations.png" aria-label="放大存档位置截图"><img src="./assets/locations.png" alt="游戏详情中的存档位置与备份操作" loading="lazy" draggable="false"></a>
+          <figcaption><strong>存档位置</strong><span>查看路径并打开存档文件夹</span></figcaption>
+        </figure>
+        <figure class="slide">
+          <a href="./assets/metadata.png" aria-label="放大作品资料截图"><img src="./assets/metadata.png" alt="游戏详情中的作品资料、简介与角色" loading="lazy" draggable="false"></a>
+          <figcaption><strong>作品资料</strong><span>离线查看简介、角色与来源</span></figcaption>
+        </figure>
+      </div>
+      <div class="wrap gallery-footer">
+        <div class="gallery-dots" hidden aria-label="选择截图"></div>
+        <span>界面使用演示游戏与存档。</span>
+      </div>
+    </section>
+
+    <section class="wrap download" aria-labelledby="download-title">
+      <div>
+        <h2 id="download-title">下载 Aokaro</h2>
+        <p>在 GitHub Releases 获取 Windows x64 通用安装包。</p>
+      </div>
+      <a class="button primary" href="https://github.com/Noyshi/Aokaro/releases/latest">获取最新版</a>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <a class="brand" href="#top">Aokaro</a>
+    <div class="footer-links">
+      <a href="https://github.com/Noyshi/Aokaro/releases">更新日志</a>
+      <a href="https://github.com/Noyshi/Aokaro">源代码</a>
+      <a href="https://github.com/Noyshi/Aokaro/blob/main/LICENSE">GPL-3.0</a>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" aria-labelledby="image-title">
+    <div class="lightbox-bar">
+      <strong id="image-title"></strong>
+      <form method="dialog"><button type="submit" aria-label="关闭大图">×</button></form>
+    </div>
+    <img src="./assets/library.png" alt="">
+  </dialog>
+</body>
+</html>
