@@ -29,7 +29,7 @@
     <Content Remove="Assets/Aokaro.ico;Assets/Aokaro.png;Assets/Noyshi.jpg;Assets/Support-WeChat.png;Assets/Support-Alipay.jpg;Assets/Discussion-QQ.jpg;Assets/Notices/*" />
     <EmbeddedResource Include="Assets/Aokaro.png;Assets/Noyshi.jpg;Assets/Support-WeChat.png;Assets/Support-Alipay.jpg;Assets/Discussion-QQ.jpg"
                       LogicalName="Aokaro.Images.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../icon/Aokaro.svg" LogicalName="Aokaro.Images.Aokaro.svg" />
+    <EmbeddedResource Include="Assets/Aokaro.svg" LogicalName="Aokaro.Images.Aokaro.svg" />
     <None Remove="Assets/Providers/*.png" />
     <Content Remove="Assets/Providers/*.png" />
     <EmbeddedResource Include="Assets/Providers/*.png" LogicalName="Aokaro.Images.Provider-%(Filename)%(Extension)" />
