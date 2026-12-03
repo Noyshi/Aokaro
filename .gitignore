@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Noyshi
+
+# Build and publish output
+dist/
+**/bin/
+**/obj/
+.build-tools/
+**/AppPackages/
+**/*.appx
+**/*.msix
+**/*.msixbundle
+**/*.appxbundle
+
+# Installer output and packages
+**/installer/dist/
+Aokaro-*-Setup.exe
+*.msi
+*.nupkg
+
+# .NET user state
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+**/launchSettings.json
+
+# Local app data, credentials, and secrets
+UserData/
+**/UserData/
+*.credential
+TouchGal.credential
+*.pfx
+*.p12
+*.snk
+*.key
+*.pem
+appsettings.local.json
+
+# Local-only scaffolding
+.upstream/
+.tmp/
+.temp/
+*.log
+
+# Icon design workspace and package caches (not app sources)
+/icon/.pnpm-store/
+/icon/_tools/
+/icon/_tmp/
+/icon/_render/
+/icon/_design/
+**/.pnpm-store/
+# OS / IDE
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/

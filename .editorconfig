@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Noyshi
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.json]
+end_of_line = lf
+indent_size = 2
+
+[*.md]
+end_of_line = lf
+indent_size = 2
+
+[*.yml]
+end_of_line = lf
+indent_size = 2
+
+[*.yaml]
+end_of_line = lf
+indent_size = 2
+
+[*.html]
+end_of_line = lf
+indent_size = 2
+
+[*.css]
+end_of_line = lf
+indent_size = 2
+
+[*.js]
+end_of_line = lf
+indent_size = 2

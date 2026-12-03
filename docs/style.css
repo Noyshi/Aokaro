@@ -115,6 +115,7 @@ p { line-height: 1.75; }
 .gallery-dots button[aria-current]::before { background: var(--accent); }
 .download { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding-block: 64px; }
 .footer { display: flex; align-items: center; justify-content: space-between; min-height: 80px; border-top: 1px solid var(--line); color: var(--muted); }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; }
 .lightbox { width: min(1080px, 94vw); max-height: 93vh; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--solid); color: var(--ink); }
 .lightbox::backdrop { background: var(--veil); backdrop-filter: blur(8px); }
 .lightbox-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
@@ -133,6 +134,8 @@ p { line-height: 1.75; }
   .brand { font-size: 19px; }
   .slide figcaption { flex-direction: column; gap: 3px; }
   .download { align-items: start; flex-direction: column; }
+  .footer { align-items: flex-start; flex-direction: column; gap: 14px; padding-block: 20px; }
+  .footer-links { justify-content: flex-start; }
 }
 @media (max-width: 355px) {
   .nav nav { visibility: hidden; width: 0; overflow: hidden; }

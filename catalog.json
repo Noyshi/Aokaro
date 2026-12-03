@@ -1,0 +1,698 @@
+[
+  {
+    "title": "Making_Lovers_FHD",
+    "engine": "Unity / SMEE",
+    "locations": [
+      {
+        "path": "$DOC\\SMEE\\MakingLovers\\SaveData",
+        "label": "存档目录",
+        "pattern": [
+          "*.dat",
+          "*.system"
+        ],
+        "evidence": "Assembly-CSharp.dll 的路径常量与现有 AutoSave、QuickSave 文件一致。LocalLow 的 HikariField\\MakingLovers 仅见日志和分析数据。"
+      }
+    ]
+  },
+  {
+    "title": "Hakoniwa Ver1.01",
+    "engine": "Hakoniwa",
+    "metadataIds": { "鲲 Galgame": "3859" },
+    "locations": [
+      {
+        "path": "Save",
+        "label": "原版",
+        "pattern": [
+          "*.ini"
+        ],
+        "evidence": "两套目录均有 env、global、secret、unread。"
+      },
+      {
+        "path": "Save_chs",
+        "label": "汉化版",
+        "pattern": [
+          "*.ini"
+        ],
+        "evidence": "两套目录均有 env、global、secret、unread。"
+      }
+    ]
+  },
+  {
+    "title": "HENPRIVer1.0.2",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys64.dll、PFS 与存档文件组合。"
+      }
+    ]
+  },
+  {
+    "title": "Sisters Last Day of Summer Simplified Chinese Edition",
+    "engine": "ISM",
+    "metadataIds": { "稻荷GAL": "280", "鲲 Galgame": "872" },
+    "locations": [
+      {
+        "path": "$DOC\\Jellyfish\\Sisters ~The Last Day of Summer~",
+        "label": "开发者指定的文档目录",
+        "pattern": [
+          "SISTERS*.SAV"
+        ],
+        "evidence": "ism.exe 包含 Jellyfish 存档路径与游戏目录回退路径。开发者确认 Documents 路径。全 CG 包仅作为文件名参考。",
+        "source": "https://steamcommunity.com/app/2781750/discussions/0/4329727702245516042/?l=koreana"
+      },
+      {
+        "path": "savedata",
+        "label": "程序的游戏目录回退位置",
+        "pattern": [
+          "SISTERS*.SAV"
+        ],
+        "evidence": "ism.exe 包含 Jellyfish 存档路径与游戏目录回退路径。开发者确认 Documents 路径。全 CG 包仅作为文件名参考。",
+        "source": "https://steamcommunity.com/app/2781750/discussions/0/4329727702245516042/?l=koreana"
+      }
+    ]
+  },
+  {
+    "title": "ママトモ",
+    "engine": "Start.exe 系列",
+    "locations": [
+      {
+        "path": "Save",
+        "label": "存档目录",
+        "pattern": [
+          "*.ini"
+        ],
+        "evidence": "现有 global.ini、secret.ini、unread.ini 等。"
+      }
+    ]
+  },
+  {
+    "title": "公主恋人",
+    "engine": "Ricotta / 具体引擎待核实",
+    "locations": [
+      {
+        "path": "SaveDataChs",
+        "label": "存档目录",
+        "pattern": [
+          "*.svd",
+          "SystemData.dat"
+        ],
+        "evidence": "含 SaveData0.svd、QuickSave.svd 和 SystemData.dat。"
+      }
+    ]
+  },
+  {
+    "title": "圣布伦希尔特学园少女骑士团和纯白的内裤",
+    "engine": "EAGLS",
+    "locations": [
+      {
+        "path": "Save",
+        "label": "存档目录",
+        "pattern": [
+          "*.sav"
+        ],
+        "evidence": "EAGLS.dll，Save 中有 GlobalSave.sav。"
+      }
+    ]
+  },
+  {
+    "title": "姐姐的推荐",
+    "engine": "Start.exe 系列",
+    "locations": [
+      {
+        "path": "Save",
+        "label": "存档目录",
+        "pattern": [
+          "*.ini"
+        ],
+        "evidence": "含 global.ini、finfo.ini、unread.ini 等。"
+      }
+    ]
+  },
+  {
+    "title": "巨乳好色我的姐姐",
+    "engine": "具体引擎待核实",
+    "locations": [
+      {
+        "path": "Save",
+        "label": "存档目录",
+        "pattern": [
+          "savedata.*",
+          "savedata*.bmp"
+        ],
+        "evidence": "随附说明明确指定 Save，目录中有存档和截图。"
+      }
+    ]
+  },
+  {
+    "title": "幸运草的约定HD（Clover Day's Plus HD）",
+    "engine": "Unity / IL2CPP",
+    "locations": [
+      {
+        "path": "SaveData",
+        "label": "Steam 云存档配置位置",
+        "pattern": [
+          "*"
+        ],
+        "evidence": "Steam Cloud 的应用配置指向安装目录 SaveData；本地 app.info 与应用匹配。未观察本地版本实际写入。",
+        "source": "https://steamdb.info/app/2430690/ufs/"
+      }
+    ]
+  },
+  {
+    "title": "OPPAI Succubus Academy Sucky and Busty Demonic and Lusty",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "$APP\\Milkfactory\\oppai_ero_suc_academy",
+        "label": "引擎配置位置",
+        "pattern": [
+          "*.ksd",
+          "*.bmp"
+        ],
+        "evidence": "静态解码 hsuc.cf 的 datapath。未观察 Loader.exe 是否覆盖。"
+      }
+    ]
+  },
+  {
+    "title": "我与老师的私人课程",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata_cn",
+        "label": "待实机确认",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys.dll 与 PFS。实地目录存在但为空，汉化版实际写入尚待验证。"
+      }
+    ]
+  },
+  {
+    "title": "放课后的灰姑娘女孩",
+    "engine": "BGI / Ethornell",
+    "locations": [
+      {
+        "path": "UserData",
+        "label": "待实机确认",
+        "pattern": [
+          "*.sud"
+        ],
+        "evidence": "目录存在但为空，安装目录单独存在 BGI.gdb。汉化说明提示原版与汉化存档不兼容，汉化版实际写入尚待验证。"
+      }
+    ]
+  },
+  {
+    "title": "新妻ＬＯＶＥＬＹ×Ｃ∧ＴＩＯＮ",
+    "engine": "具体引擎待核实",
+    "locations": [
+      {
+        "path": "$DOC\\hibiki works\\新妻ＬＯＶＥＬＹ×Ｃ∧ＴＩＯＮ",
+        "label": "存档目录",
+        "pattern": [
+          "*.sav"
+        ],
+        "evidence": "按准确标题匹配，实际存在 system.sav 和 read.sav。"
+      }
+    ]
+  },
+  {
+    "title": "月之彼方再会之时",
+    "engine": "SiglusEngine",
+    "locations": [
+      {
+        "path": "savedata_zh",
+        "label": "存档目录",
+        "pattern": [
+          "*.sav",
+          "*.ini"
+        ],
+        "evidence": "SiglusEngine_CHS.exe，目录中找到 global.sav、read.sav 等。"
+      }
+    ]
+  },
+  {
+    "title": "桃色老板娘穗乃香小姐~禁忌的、特别服务~",
+    "engine": "VersaEngine",
+    "locations": [
+      {
+        "path": "$LOCAL\\VersaEngine\\honoka",
+        "label": "存档目录",
+        "pattern": [
+          "*.vpd",
+          "*.vdat",
+          "*.vcfg"
+        ],
+        "evidence": "honoka.exe 内含 VersaEngine 字符串，目录实有 persistent、read、unlock 等状态数据。"
+      }
+    ]
+  },
+  {
+    "title": "母烂漫",
+    "engine": "AliceSoft / AliceStart",
+    "locations": [
+      {
+        "path": "$DOC\\AliceSoft\\母烂漫【心愿屋汉化组】\\SaveData",
+        "label": "文档中的汉化版存档",
+        "pattern": [
+          "*.asd",
+          "*.sav",
+          "*.vsf",
+          "*.msk",
+          "*.qnt"
+        ],
+        "evidence": "AliceStart.ini 的 SaveFolder，以及现有 Haharanman 槽位、缩略图与全局数据。"
+      }
+    ]
+  },
+  {
+    "title": "玻璃青春",
+    "engine": "CMVS",
+    "locations": [
+      {
+        "path": "save",
+        "label": "存档目录",
+        "pattern": [
+          "system.dat",
+          "system.bak",
+          "*.sav"
+        ],
+        "evidence": "CMVS 执行文件和 initial.cfg，目录中有 system.dat 与 system.bak。"
+      }
+    ]
+  },
+  {
+    "title": "西园家的隐秘之事",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "*.ksd",
+          "*.cfu"
+        ],
+        "evidence": "lovelet01.cf 配置解码为 $(exepath)/savedata，目录已有存档。"
+      }
+    ]
+  },
+  {
+    "title": "近月少女的礼仪",
+    "engine": "Navel / 具体引擎待核实",
+    "locations": [
+      {
+        "path": "SaveData",
+        "label": "安装目录内的系统存档",
+        "pattern": [
+          "*.svd",
+          "SystemData.dat"
+        ],
+        "evidence": "安装目录已有 SystemData.dat。SavePath.txt 与随附说明指向文档中的重定向目录，目前未创建。"
+      },
+      {
+        "path": "$DOC\\近月少女的礼仪\\SaveData",
+        "label": "配置中的重定向位置",
+        "pattern": [
+          "*.svd",
+          "SystemData.dat"
+        ],
+        "evidence": "安装目录已有 SystemData.dat。SavePath.txt 与随附说明指向文档中的重定向目录，目前未创建。"
+      }
+    ]
+  },
+  {
+    "title": "少女领域",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "*.ksd",
+          "*.cfu"
+        ],
+        "evidence": "XP3 与 datasc.ksd、datasu.ksd。"
+      }
+    ]
+  },
+  {
+    "title": "常轨脱离Creative",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata_cn",
+        "label": "汉化版",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "汉化目录实有 saveg.dat 与 system.dat。原版说明指向 Roaming，具体日文末级名称按厂商和游戏名推定。"
+      },
+      {
+        "path": "$APP\\まどそふと\\ハミダシクリエイティブ",
+        "label": "原版",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "汉化目录实有 saveg.dat 与 system.dat。原版说明指向 Roaming，具体日文末级名称按厂商和游戏名推定。"
+      }
+    ]
+  },
+  {
+    "title": "常轨脱离Creative 凸",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata_chs",
+        "label": "汉化版",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "汉化目录实有存档。原版随附打开存档目录的批处理明确指定 Roaming 路径。"
+      },
+      {
+        "path": "$APP\\まどそふと\\ハミダシクリエイティブ凸",
+        "label": "原版",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "汉化目录实有存档。原版随附打开存档目录的批处理明确指定 Roaming 路径。"
+      }
+    ]
+  },
+  {
+    "title": "废村少女 外传 ～娇络梦现～",
+    "engine": "Escu:de",
+    "locations": [
+      {
+        "path": "$DOC\\ESCUDE\\Haison_FD\\save",
+        "label": "存档目录",
+        "pattern": [
+          "game_data.sys",
+          "*.sav"
+        ],
+        "evidence": "configure.cfg 的 Product 与随附说明一致，当前 Documents 下未见目录。"
+      }
+    ]
+  },
+  {
+    "title": "废村少女 ～妖异魅惑的笼之乡",
+    "engine": "Escu:de",
+    "locations": [
+      {
+        "path": "$DOC\\ESCUDE\\Haison\\save",
+        "label": "存档目录",
+        "pattern": [
+          "game_data.sys",
+          "*.sav"
+        ],
+        "evidence": "configure.cfg 的 Product 为 Haison，同系列随附说明展示 Documents\\ESCUDE\\Product\\save 规则。本地仅有全 CG 副本。"
+      }
+    ]
+  },
+  {
+    "title": "废村少女［贰］ ～幽秘蛊惑的姬之匣～",
+    "engine": "Escu:de",
+    "locations": [
+      {
+        "path": "$DOC\\ESCUDE\\Haison2\\save",
+        "label": "存档目录",
+        "pattern": [
+          "game_data.sys",
+          "*.sav"
+        ],
+        "evidence": "configure.cfg 的 Product 与随附说明一致。"
+      }
+    ]
+  },
+  {
+    "title": "HarukaAonoHanayomeniCN",
+    "engine": "BGI / Ethornell",
+    "locations": [
+      {
+        "path": "UserData",
+        "label": "存档目录",
+        "pattern": [
+          "*.sud"
+        ],
+        "evidence": "该目录实有两个游戏名开头的 .sud，安装目录另有游戏名 .gdb。"
+      }
+    ]
+  },
+  {
+    "title": "RiddleJoker",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "*.ksd",
+          "*.cfu"
+        ],
+        "evidence": "原版和汉化 EXE 的静态字符串都给出 EXE 旁的 savedata。该目录尚未出现。"
+      }
+    ]
+  },
+  {
+    "title": "ライムライト・レモネードジャム",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "*.ksd",
+          "*.cfu"
+        ],
+        "evidence": "现有多个 .ksd，目录包含不同启动器的 .cfu。"
+      }
+    ]
+  },
+  {
+    "title": "天使☆纷扰 RE-BOOT!（天使☆騒々 RE-BOOT！）",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "*.ksd",
+          "*.cfu",
+          "data_continue.jpg"
+        ],
+        "evidence": "实际存在引擎全局存档和继续游戏预览图。"
+      }
+    ]
+  },
+  {
+    "title": "星光咖啡馆与死神之蝶",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "原版",
+        "pattern": [
+          "*.ksd",
+          "*.cfu",
+          "data_continue.jpg"
+        ],
+        "evidence": "两套目录均有成组的 .ksd。"
+      },
+      {
+        "path": "savedata_cn",
+        "label": "汉化版",
+        "pattern": [
+          "*.ksd",
+          "*.cfu",
+          "data_continue.jpg"
+        ],
+        "evidence": "两套目录均有成组的 .ksd。"
+      }
+    ]
+  },
+  {
+    "title": "AMANATSU",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys64.dll、PFS，目录实有 saveg.dat 和 system.dat。"
+      }
+    ]
+  },
+  {
+    "title": "あまねぇ -幼馴染お姉ちゃんとのえちえちあまやかされ同棲生活-",
+    "engine": "Yuka System",
+    "locations": [
+      {
+        "path": "save",
+        "label": "存档目录",
+        "pattern": [
+          "*.sd"
+        ],
+        "evidence": "yscfg.dat 与 extra.sd、gsd.sd、save00001.sd 等。"
+      }
+    ]
+  },
+  {
+    "title": "アマカノ～Perfect Edition～",
+    "engine": "CatSystem2",
+    "locations": [
+      {
+        "path": "save",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat"
+        ],
+        "evidence": "cs2conf.dll，目录实有 savegen.dat 和 save5000.dat。隐藏汉化启动目录归属于同一作品，未见独立存档。"
+      }
+    ]
+  },
+  {
+    "title": "アマナツ＋",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys64.dll、PFS，目录实有 saveg.dat 与 system.dat。"
+      }
+    ]
+  },
+  {
+    "title": "同居女友3",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys64.dll、PFS 与实际存档。"
+      }
+    ]
+  },
+  {
+    "title": "同班女仆！～与要素溢出的女仆智能姬和不服输的同班同学共度性福生活~",
+    "engine": "VersaEngine",
+    "locations": [
+      {
+        "path": "$LOCAL\\VersaEngine\\maidmate",
+        "label": "存档目录",
+        "pattern": [
+          "*.vpd",
+          "*.vdat",
+          "*.vcfg"
+        ],
+        "evidence": "maidmate.exe 内含 VersaEngine 字符串，用户目录实有 persistent.vdat 和 config.vcfg。"
+      }
+    ]
+  },
+  {
+    "title": "甜蜜女友1Perfect Edition+",
+    "engine": "CatSystem2",
+    "locations": [
+      {
+        "path": "save",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat"
+        ],
+        "evidence": "子目录有 savegen.dat 和 save5000.dat，安装根也有一个 savegen.dat，根文件用途待确认。"
+      },
+      {
+        "path": ".",
+        "label": "安装根目录的同名文件",
+        "pattern": [
+          "save*.dat"
+        ],
+        "evidence": "子目录有 savegen.dat 和 save5000.dat，安装根也有一个 savegen.dat，根文件用途待确认。",
+        "skip": true
+      }
+    ]
+  },
+  {
+    "title": "甜蜜女友2+",
+    "engine": "CatSystem2",
+    "locations": [
+      {
+        "path": "save",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat"
+        ],
+        "evidence": "cs2.exe 和 .int 资源，目录中有成组的编号 .dat 和 savegen.dat。"
+      }
+    ]
+  },
+  {
+    "title": "甜蜜女友3",
+    "engine": "Artemis",
+    "locations": [
+      {
+        "path": "savedata",
+        "label": "存档目录",
+        "pattern": [
+          "save*.dat",
+          "system.dat",
+          "save*.png"
+        ],
+        "evidence": "iarsys64.dll、PFS，找到多组 .dat 及对应 .png。"
+      }
+    ]
+  },
+  {
+    "title": "寄宿之恋",
+    "engine": "吉里吉里 / KAG",
+    "locations": [
+      {
+        "path": "savsdata_cn",
+        "label": "汉化版",
+        "pattern": [
+          "*.ksd",
+          "*.bmp"
+        ],
+        "evidence": "汉化目录确实拼写为 savsdata_cn，实有 .ksd 与 .bmp。原版 readme 和解码后的 .cf 指向 Roaming。"
+      },
+      {
+        "path": "$APP\\asaproject\\かりぐらし恋愛\\savedata",
+        "label": "原版",
+        "pattern": [
+          "*.ksd",
+          "*.bmp"
+        ],
+        "evidence": "汉化目录确实拼写为 savsdata_cn，实有 .ksd 与 .bmp。原版 readme 和解码后的 .cf 指向 Roaming。"
+      }
+    ]
+  }
+]

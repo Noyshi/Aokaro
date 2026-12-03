@@ -1,0 +1,13 @@
+<!-- Copyright (c) 2026 Noyshi -->
+<Obfuscator>
+  <Var name="InPath" value="" />
+  <Var name="OutPath" value="" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="HideStrings" value="false" />
+  <Module file="">
+    <!-- Only the game library and Steam scanner opt in. XAML and serialized models retain their names. -->
+    <SkipType name="^(?!Aokaro\.(Library|Steam)$).+$" skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipMethod type="Aokaro.Library" name="SHGetKnownFolderPath" />
+  </Module>
+</Obfuscator>

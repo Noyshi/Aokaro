@@ -1,0 +1,97 @@
+{
+  "$schema": "https://raw.githubusercontent.com/TIANLI0/FluentSetup/main/shared/schemas/fluentsetup.project.schema.json",
+  "schemaVersion": 1,
+  "variables": {
+    "InstallDirectory": "{LocalAppData}\\Programs\\{AppName}",
+    "InstallerFileName": "Aokaro-{Version}-Setup.exe",
+    "UpdateGitHub": "",
+    "UpdateFeed": "",
+    "UpdateSigner": ""
+  },
+  "app": {
+    "id": "Aokaro.Desktop",
+    "name": "Aokaro",
+    "publisher": "Noyshi",
+    "version": "0.5.2",
+    "mainExecutable": "Aokaro.exe",
+    "icon": "../Assets/Aokaro.ico"
+  },
+  "files": {
+    "source": "$(PublishDir)",
+    "include": [
+      "**/*"
+    ],
+    "exclude": [
+      "**/*.pdb",
+      "Assets/Providers/*",
+      "Assets/Aokaro.ico",
+      "Assets/Aokaro.png",
+      "Assets/Aokaro.svg",
+      "Assets/Noyshi.jpg",
+      "Assets/Support-WeChat.png",
+      "Assets/Support-Alipay.jpg",
+      "Assets/Discussion-QQ.jpg",
+      "Assets/Notices/*"
+    ]
+  },
+  "install": {
+    "scope": "user",
+    "legacyUninstallKeys": ["GalaSave.Desktop"],
+    "cleanup": {
+      "removeShortcuts": ["GalaSave.lnk", "GalaSave\\GalaSave.lnk"],
+      "removeFiles": [
+        "GalaSave.exe", "GalaSave.dll", "GalaSave.pri", "GalaSave.deps.json", "GalaSave.runtimeconfig.json",
+        "Assets\\GalaSave.ico", "Assets\\GalaSave.png", "Assets\\XvyelSans-Regular.ttf", "Assets\\XvyelSans-Bold.ttf",
+        "Assets\\Aokaro.ico", "Assets\\Aokaro.png", "Assets\\Noyshi.jpg", "Assets\\Support-WeChat.png", "Assets\\Support-Alipay.jpg",
+        "Assets\\Notices\\CppWinRT-MIT.txt", "Assets\\Notices\\DotNet-LICENSE.txt", "Assets\\Notices\\DotNet-THIRD-PARTY-NOTICES.txt",
+        "Assets\\Notices\\FluentSetup-MIT.txt", "Assets\\Notices\\FluentSetup-ThirdPartyNotices.md", "Assets\\Notices\\MiSans-License.pdf",
+        "Assets\\Notices\\Saira-OFL.txt", "Assets\\Notices\\System-Numerics-Tensors-LICENSE.txt", "Assets\\Notices\\System-Numerics-Tensors-THIRD-PARTY-NOTICES.txt",
+        "Assets\\Notices\\WebView2-LICENSE.txt", "Assets\\Notices\\WebView2-NOTICE.txt", "Assets\\Notices\\WindowsAppSDK-LICENSE.txt",
+        "Assets\\Notices\\WindowsAppSDK-NOTICE.txt", "Assets\\Notices\\WindowsML-LICENSE.txt", "Assets\\Notices\\WindowsML-ThirdPartyNotices.txt",
+        "Assets\\Notices\\WinUI-NOTICE.txt", "Assets\\Notices\\Zstandard-BSD.txt"
+      ]
+    },
+    "userDir": "$(InstallDirectory)",
+    "desktopShortcut": "optionalOff",
+    "launchAfterInstall": "optionalOn"
+  },
+  "registry": [
+    {
+      "key": "Software\\Aokaro",
+      "values": [
+        {
+          "name": "InstallDirectory",
+          "data": "{InstallDir}"
+        },
+        {
+          "name": "DataDirectory",
+          "data": "{InstallDir}\\Data"
+        },
+        {
+          "name": "Version",
+          "data": "{AppVersion}"
+        }
+      ]
+    }
+  ],
+  "environment": [
+    {
+      "name": "AOKARO_HOME",
+      "value": "{InstallDir}"
+    },
+    {
+      "name": "AOKARO_DATA",
+      "value": "{InstallDir}\\Data"
+    }
+  ],
+  "update": {
+    "github": "$(UpdateGitHub)",
+    "feed": "$(UpdateFeed)",
+    "signer": "$(UpdateSigner)"
+  },
+  "output": {
+    "directory": "../../dist/winui/installer",
+    "fileName": "$(InstallerFileName)",
+    "compression": "normal"
+  }
+}
