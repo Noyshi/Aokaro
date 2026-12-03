@@ -35,8 +35,8 @@ foreach ($relative in @($PublishFolder, $InstallerFolder)) {
 
 $outputRoot = Join-Path $workspace 'dist\winui'
 $intermediates = Join-Path $outputRoot 'build'
-$publish = [IO.Path]::GetFullPath($PublishFolder, $workspace)
-$installerOutput = [IO.Path]::GetFullPath($InstallerFolder, $workspace)
+$publish = [IO.Path]::GetFullPath((Join-Path $workspace $PublishFolder))
+$installerOutput = [IO.Path]::GetFullPath((Join-Path $workspace $InstallerFolder))
 $env:AOKARO_BUILD_ROOT = $workspace
 $env:DOTNET_ROOT = Join-Path $ToolchainRoot 'Tools\dotnet'
 $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT
@@ -101,8 +101,11 @@ try {
         if (Test-Path -LiteralPath (Join-Path $installerOutput $installerName)) {
             throw 'Installer already exists. Increase the release version before packaging.'
         }
+        if (!(Test-Path -LiteralPath $fsetup -PathType Leaf)) {
+            throw "Missing FluentSetup CLI at $fsetup. See BUILDING.md."
+        }
         if (!(Test-Path -LiteralPath $obfuscar -PathType Leaf)) {
-            throw "Missing Obfuscar 2.2.50 at $obfuscar. See README.md."
+            throw "Missing Obfuscar 2.2.50 at $obfuscar. See BUILDING.md."
         }
     }
     $updatesProperty = $updatesEnabled.ToString().ToLowerInvariant()

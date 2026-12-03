@@ -15,8 +15,9 @@ namespace Aokaro;
 
 internal sealed partial class MainWindow
 {
-    private const double HomeCoverStride = 128;
+    private const double HomeCoverBaseStride = 128;
     private const double SmallCoverScale = 0.8875;
+    private double homeCoverScale = 1;
     private static readonly TimeSpan CarouselMotion = TimeSpan.FromMilliseconds(340);
 
     private void AttachHomeCarousel(FrameworkElement frame, Canvas viewport, Grid background, Grid featured)
@@ -25,7 +26,8 @@ internal sealed partial class MainWindow
         var current = Array.FindIndex(games, game => string.Equals(homeSelection, game.Folder, StringComparison.OrdinalIgnoreCase));
         current = Math.Max(0, current);
         viewport.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var strip = new Canvas { Width = games.Length * HomeCoverStride, Height = viewport.Height,
+        double stride = HomeCoverBaseStride * homeCoverScale;
+        var strip = new Canvas { Width = games.Length * stride, Height = viewport.Height,
             RenderTransform = new TranslateTransform() };
         var shift = (TranslateTransform)strip.RenderTransform;
         viewport.Clip = new RectangleGeometry();
@@ -39,7 +41,7 @@ internal sealed partial class MainWindow
         int? departing = null;
         var changedCovers = new HashSet<int>();
         (int Index, bool Backward, bool Focus)? pending = null;
-        string? backdropPath = null;
+        string? backdropPath = "\0";
         Grid? backdrop = null;
         Grid? pendingBackdrop = null;
         int backdropRevision = 0;
@@ -49,7 +51,7 @@ internal sealed partial class MainWindow
         void LoadVisibleCovers()
         {
             var width = viewport.ActualWidth > 0 ? viewport.ActualWidth : 1200;
-            int count = Math.Min(games.Length, (int)Math.Ceiling(width / HomeCoverStride) + 2);
+            int count = Math.Min(games.Length, (int)Math.Ceiling(width / stride) + 2);
             var wanted = new HashSet<int>();
             for (int offset = -1; offset < count; offset++)
             {
@@ -70,9 +72,32 @@ internal sealed partial class MainWindow
             for (int offset = 0; offset < buttons.Length; offset++)
             {
                 var button = buttons[At(offset)];
-                Canvas.SetLeft(button, offset * HomeCoverStride);
+                Canvas.SetLeft(button, offset * stride);
                 button.IsTabStop = offset == 0;
             }
+        }
+
+        void ApplyScale()
+        {
+            if (buttons.Length == 0 || buttons[0] is null) return;
+            var width = viewport.ActualWidth > 0 ? viewport.ActualWidth : 1200;
+            var scale = Math.Clamp(Math.Sqrt(width / 1220.0), 1, 1.45);
+            var targetHeight = 205 * scale;
+            if (Math.Abs(scale - homeCoverScale) < 0.01 && Math.Abs(viewport.Height - targetHeight) < 0.5) return;
+            homeCoverScale = scale;
+            stride = HomeCoverBaseStride * scale;
+            viewport.Height = targetHeight;
+            strip.Width = games.Length * stride;
+            strip.Height = viewport.Height;
+            foreach (var index in loadedCovers.ToArray()) SetCover(index);
+            foreach (var button in buttons)
+            {
+                if (button is null) continue;
+                button.Width = stride;
+                button.Height = viewport.Height;
+            }
+            LayoutCovers();
+            LoadVisibleCovers();
         }
 
         void RestartTimer()
@@ -94,15 +119,20 @@ internal sealed partial class MainWindow
             var content = (StackPanel)buttons[index].Content;
             var scale = CoverScale(content);
             scale.ScaleX = scale.ScaleY = index == current ? 1 : SmallCoverScale;
-            ((TextBlock)content.Children[1]).FontSize = index == current ? 15 : 14;
+            ((TextBlock)content.Children[1]).FontSize = (index == current ? 15 : 14) * homeCoverScale;
             AutomationProperties.SetItemStatus(buttons[index], index == current ? "当前展示" : "");
         }
 
+        // Use a white Aokaro placeholder until a landscape or cover image is available.
         void UpdateBackdrop(Game game, bool animate)
         {
             var data = GameDetails(game);
             var path = Metadata.HomeImagePath(game, data);
             var coverPath = Metadata.ImagePath(game, data?.Cover);
+            // The hero always keeps its dark gradient scrim; the white placeholder
+            // is only the artwork layer underneath it.
+            if (homeScrim is not null) homeScrim.Visibility = Visibility.Visible;
+            if (homeScene is not null) homeScene.RequestedTheme = ElementTheme.Dark;
             if (path == backdropPath) return;
             backdropPath = path;
             int revision = ++backdropRevision;
@@ -133,6 +163,8 @@ internal sealed partial class MainWindow
             }
             if (path is null)
             {
+                next.Background = new SolidColorBrush(Microsoft.UI.Colors.White);
+                next.Children.Add(HomePlaceholder());
                 _ = Show();
                 return;
             }
@@ -165,6 +197,14 @@ internal sealed partial class MainWindow
                     loadingPath = coverPath;
                     image.Source = new BitmapImage(new Uri(loadingPath)) { DecodePixelWidth = 1920 };
                     return;
+                }
+                else
+                {
+                    next.Children.Clear();
+                    next.Background = new SolidColorBrush(Microsoft.UI.Colors.White);
+                    next.Children.Add(HomePlaceholder());
+                    if (homeScrim is not null) homeScrim.Visibility = Visibility.Visible;
+                    if (homeScene is not null) homeScene.RequestedTheme = ElementTheme.Dark;
                 }
                 await Reveal();
             }
@@ -204,6 +244,20 @@ internal sealed partial class MainWindow
 
         async void Select(int index, bool backward = false, bool focus = false)
         {
+            try { await SelectCore(index, backward, focus); }
+            catch (Exception error)
+            {
+                System.Diagnostics.Debug.WriteLine(error);
+                departing = null;
+                pending = null;
+                shift.X = 0;
+                featured.Children.Clear();
+                featured.Children.Add(Present(games[current]));
+            }
+        }
+
+        async Task SelectCore(int index, bool backward = false, bool focus = false)
+        {
             RestartTimer();
             if (departing is not null)
             {
@@ -235,9 +289,9 @@ internal sealed partial class MainWindow
                     var ghost = HomeCover(games[(previous + offset + games.Length) % games.Length], false);
                     ghost.IsHitTestVisible = false;
                     AutomationProperties.SetAccessibilityView(ghost, AccessibilityView.Raw);
-                    ghost.Measure(new Size(HomeCoverStride, viewport.Height));
+                    ghost.Measure(new Size(stride, viewport.Height));
                     Canvas.SetTop(ghost, viewport.Height - ghost.DesiredSize.Height);
-                    Canvas.SetLeft(ghost, (distance > 0 ? games.Length + offset : offset) * HomeCoverStride);
+                    Canvas.SetLeft(ghost, (distance > 0 ? games.Length + offset : offset) * stride);
                     strip.Children.Add(ghost);
                     ghostCovers.Add(ghost);
                     if (distance < 0 && offset == distance) entering = ghost;
@@ -246,14 +300,14 @@ internal sealed partial class MainWindow
                 newInfo.Opacity = 0;
                 featured.Children.Add(newInfo);
                 var motion = new Storyboard();
-                Tween(motion, shift, "X", 0, -distance * HomeCoverStride);
+                Tween(motion, shift, "X", 0, -distance * stride);
                 var half = CarouselMotion / 2;
                 Tween(motion, oldInfo, "Opacity", 1, 0, duration: half);
                 Tween(motion, newInfo, "Opacity", 0, 1, duration: half, delay: half);
                 ScaleCover(motion, (StackPanel)buttons[previous].Content, 1, SmallCoverScale);
                 ScaleCover(motion, (StackPanel)(entering ?? buttons[current].Content), SmallCoverScale, 1);
-                await RunCarouselMotion(motion);
-                foreach (var ghost in ghostCovers) strip.Children.Remove(ghost);
+                try { await RunCarouselMotion(motion); }
+                finally { foreach (var ghost in ghostCovers) strip.Children.Remove(ghost); }
             }
 
             LayoutCovers();
@@ -280,15 +334,16 @@ internal sealed partial class MainWindow
             var target = index;
             var button = buttons[index] = new Button
             {
-                Width = HomeCoverStride, Height = viewport.Height,
+                Width = stride, Height = viewport.Height,
                 Style = (Style)Application.Current.Resources["HomeCoverButtonStyle"],
             };
             SetCover(index);
             button.Click += (_, _) => Select(target, focus: button.FocusState == FocusState.Keyboard);
             strip.Children.Add(button);
         }
+        ApplyScale();
         LoadVisibleCovers();
-        viewport.SizeChanged += (_, _) => LoadVisibleCovers();
+        viewport.SizeChanged += (_, _) => { ApplyScale(); LoadVisibleCovers(); };
         LayoutCovers();
         homeSelection = games[current].Folder;
         featured.Children.Add(Present(games[current]));
@@ -344,16 +399,17 @@ internal sealed partial class MainWindow
 
     private FrameworkElement HomeCover(Game game, bool selected, bool loadArtwork = true)
     {
-        var art = TaggedCover(game, loadArtwork ? GameDetails(game)?.CardCover : null, 160, includeSteam: false);
+        var cardScale = homeCoverScale;
+        var art = TaggedCover(game, loadArtwork ? GameDetails(game)?.CardCover : null, 160 * cardScale, includeSteam: false);
         var scale = selected ? 1 : SmallCoverScale;
         art.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
         art.RenderTransformOrigin = new Point(.5, 1);
-        var title = Label(DisplayTitle(game), selected ? 15 : 14, bold: true);
+        var title = Label(DisplayTitle(game), (selected ? 15 : 14) * cardScale, bold: true);
         title.MaxLines = 1;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         var panel = Group(art, title);
-        panel.Width = 116;
-        panel.Margin = new Thickness(6, 0, 6, 9);
+        panel.Width = 116 * cardScale;
+        panel.Margin = new Thickness(6 * cardScale, 0, 6 * cardScale, 9 * cardScale);
         panel.HorizontalAlignment = HorizontalAlignment.Center;
         panel.VerticalAlignment = VerticalAlignment.Bottom;
         return panel;
@@ -385,9 +441,17 @@ internal sealed partial class MainWindow
     private static async Task RunCarouselMotion(Storyboard story)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        story.Completed += (_, _) => finished.TrySetResult();
-        story.Begin();
-        await finished.Task;
-        story.Stop();
+        void Complete(object? sender, object e) => finished.TrySetResult();
+        story.Completed += Complete;
+        try
+        {
+            story.Begin();
+            await Task.WhenAny(finished.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            story.Completed -= Complete;
+            story.Stop();
+        }
     }
 }

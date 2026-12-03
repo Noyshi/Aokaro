@@ -20,10 +20,7 @@ internal sealed record ScanResult(IReadOnlyList<Game> Games, int Unmatched, int 
 {
     internal int RemovedInstallations { get; init; }
 }
-internal sealed record Rule(string Title, string Engine, LocationRule[] Locations)
-{
-    public Dictionary<string, string>? MetadataIds { get; init; }
-}
+internal sealed record Rule(string Title, string Engine, LocationRule[] Locations);
 internal sealed record LocationRule(string Path, string Label, string[] Pattern, string Evidence, string? Source, bool Skip);
 internal enum SaveState { Missing, Empty, Available, Review, Unreadable }
 
@@ -73,6 +70,7 @@ internal static class Library
     private static readonly Regex SaveFolder = new(@"^(savedata|savsdata|save|userdata)(?:[_-]?[a-z]{2,4})?$", RegexOptions.IgnoreCase);
     private static readonly Regex ChineseFolder = new(@"(?:[_-](?:ch[snt]|zh|cn)|datachs)$", RegexOptions.IgnoreCase);
     private static readonly string[] Patches = ["备份", "补丁", "全CG", "免DVD", "修改器"];
+    private static readonly string[] GenericFiles = ["*.sav", "*.save", "*.dat", "*.dat.bak", "*.json", "*.ini", "*.cfg", "*.xml", "*.db", "*.sqlite", "*.rpgsave", "*.rmmzsave", "*.ksd", "*.cfu"];
     private static readonly string[] KiriFiles = ["*.ksd", "*.cfu", "*.bmp", "data_continue.jpg", "savecheck"];
     private static readonly string[] ArtemisFiles = ["save*.dat", "system.dat", "save*.png"];
     private static readonly IReadOnlyDictionary<string, Rule> Catalog = LoadCatalog();
@@ -80,6 +78,7 @@ internal static class Library
     private static readonly Guid LocalId = new("F1B32785-6FBA-4FCF-9D55-7B8E7F157091");
     private static readonly Guid RoamingId = new("3EB685DB-65F9-4CF6-A03A-E3EF65729F3D");
     private static readonly Guid DocumentsId = new("FDD39AD0-238F-46AF-ADB4-6C85480369C7");
+    private static readonly Guid SavedGamesId = new("4C5C32FF-BB9D-43B0-BF3C-0119BE49E143");
 
     [DllImport("shell32.dll", ExactSpelling = true)]
     private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint token, out nint path);
@@ -98,6 +97,17 @@ internal static class Library
     private static string Local => Profile(LocalId, Environment.SpecialFolder.LocalApplicationData);
     private static string Roaming => Profile(RoamingId, Environment.SpecialFolder.ApplicationData);
     private static string Documents => Profile(DocumentsId, Environment.SpecialFolder.MyDocuments);
+    private static string LocalLow => Path.Combine(Path.GetDirectoryName(Local) ?? Local, "LocalLow");
+    private static string SavedGames
+    {
+        get
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var path = Profile(SavedGamesId, Environment.SpecialFolder.UserProfile);
+            return string.Equals(path, profile, StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(profile, "Saved Games") : path;
+        }
+    }
 
     private static Dictionary<string, Rule> LoadCatalog()
     {
@@ -106,20 +116,9 @@ internal static class Library
         return values.ToDictionary(rule => rule.Title, Compare);
     }
 
-    internal static string? MetadataId(Game game, string source) =>
-        Catalog.TryGetValue(game.Title, out var rule) && Compare.Equals(rule.Engine, game.Engine)
-            ? rule.MetadataIds?.GetValueOrDefault(source) : null;
-
-    internal static string? RelatedMetadataId(string source, string id, string relatedSource)
-    {
-        var matches = Catalog.Values.Where(rule => rule.MetadataIds?.GetValueOrDefault(source) == id)
-            .Select(rule => rule.MetadataIds?.GetValueOrDefault(relatedSource)).OfType<string>().Distinct().Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
-    }
-
     internal static ScanResult ScanSource(GameSource source, IReadOnlyDictionary<string, string[]> manual, string? steamClient = null)
     {
-        source = Steam.Resolve(source);
+        if (!source.Single) source = Steam.Resolve(source);
         if (source.SteamFolders.Length == 0)
         {
             var local = Scan(source.Path, manual, recursive: !source.Single, countUnmatched: !Steam.IsLibraryGamePath(source.Path));
@@ -251,19 +250,21 @@ internal static class Library
             var names = items.OfType<FileInfo>().Select(item => item.Name).ToHashSet(Compare);
             var executables = names.Where(name => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !Utility.IsMatch(name)).ToArray();
             var standalone = File.Exists(Path.Combine(folder.FullName, "tyrano", "tyrano.js"));
-            if (executables.Length > 0 || standalone)
+            if (executables.Length > 0 || standalone || !recursive)
             {
                 Game? game = Catalog.TryGetValue(folder.Name, out var rule)
                     ? FromRule(folder.FullName, rule)
                     : Detect(folder, directories, names, executables);
                 manual.TryGetValue(folder.FullName, out var extra);
+                if (game is null && countUnmatched)
+                    game = Unidentified(folder, directories, executables);
                 if (game is not null || extra is { Length: > 0 })
                 {
                     var located = game?.Locations.ToList() ?? [];
                     foreach (var path in extra ?? [])
                         Add(located, new SaveLocation(path, "手动添加", "由你选择的存档目录。", []));
                     var found = game ?? new Game(folder.Name, "手动添加", folder.FullName, []);
-                    bool inferTitle = found.EngineTitle is null && game is not null && !Catalog.ContainsKey(folder.Name);
+                    bool inferTitle = found.EngineTitle is null && !Catalog.ContainsKey(folder.Name);
                     var (executableTitle, company) = ExecutableIdentity(folder.FullName, executables, inferTitle);
                     games.Add(found with { Locations = located,
                         EngineTitle = found.EngineTitle ?? executableTitle, LocalCompany = company });
@@ -306,6 +307,149 @@ internal static class Library
         return (title, company);
     }
 
+    private static Game Escude(DirectoryInfo folder, string[] executables)
+    {
+        var locations = new List<SaveLocation>();
+        var programs = executables.Select(Path.GetFileNameWithoutExtension).OfType<string>().ToArray();
+        var root = Path.Combine(Documents, "ESCUDE");
+        if (programs.Length > 0 && Directory.Exists(root))
+        {
+            try
+            {
+                foreach (var save in new DirectoryInfo(root).EnumerateDirectories())
+                {
+                    if (!programs.Any(program => SimilarProgram(program, save.Name))) continue;
+                    Add(locations, new SaveLocation(save.FullName, "用户存档",
+                        "在 Documents\\ESCUDE 中按程序名称匹配存档目录。", ["*.sys", "*.dat", "*.cfg", "*.sav"]));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return new Game(folder.Name, "Escu:de", folder.FullName, locations);
+    }
+
+    private static bool SimilarProgram(string program, string folder)
+    {
+        if (folder.Length < 3 || program.Length < 3) return false;
+        return string.Equals(program, folder, StringComparison.OrdinalIgnoreCase) ||
+            program.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ||
+            folder.StartsWith(program, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Game Ism(DirectoryInfo folder, string[] executables)
+    {
+        var locations = new List<SaveLocation>();
+        var (title, company) = ExecutableIdentity(folder.FullName, executables, true);
+        if (company is not null && SafeComponent(company))
+        {
+            var root = Path.Combine(Documents, company);
+            if (Directory.Exists(root))
+            {
+                try
+                {
+                    foreach (var save in new DirectoryInfo(root).EnumerateDirectories())
+                    {
+                        if (!save.EnumerateFiles("*", SearchOption.TopDirectoryOnly)
+                            .Any(file => file.Extension.ToLowerInvariant() is ".sav" or ".dat" or ".sys" or ".tmp" or ".id"))
+                            continue;
+                        Add(locations, new SaveLocation(save.FullName, "用户存档",
+                            "在 Documents\\" + company + " 下按存档文件定位。", ["*.sav", "*.dat", "*.sys", "*.tmp", "*.id"]));
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        return new Game(folder.Name, "ISM", folder.FullName, locations) { EngineTitle = title };
+    }
+
+    private static Game Advhd(DirectoryInfo folder, string[] executables)
+    {
+        var locations = new List<SaveLocation>();
+        var (title, company) = ExecutableIdentity(folder.FullName, executables, true);
+        var root = Path.Combine(Roaming, "WillPlus");
+        if (Directory.Exists(root))
+        {
+            try
+            {
+                var candidates = new DirectoryInfo(root).EnumerateDirectories()
+                    .Where(save => save.Name.Length is >= 1 and <= 120).Take(32).ToArray();
+                var keys = new[] { folder.Name, title }
+                    .Concat(executables.Select(Path.GetFileNameWithoutExtension))
+                    .Where(value => value is { Length: >= 3 })
+                    .Select(value => value!)
+                    .Distinct(Compare).ToArray();
+                foreach (var save in candidates)
+                {
+                    bool single = candidates.Length == 1;
+                    if (!single && !keys.Any(key => save.Name.Contains(key, StringComparison.OrdinalIgnoreCase) ||
+                        key.Contains(save.Name, StringComparison.OrdinalIgnoreCase))) continue;
+                    Add(locations, new SaveLocation(save.FullName, "用户存档",
+                        single ? "WillPlus 用户目录中仅有一个存档目录。" : "在 WillPlus 用户目录中按游戏名称匹配。",
+                        ["*.sav", "*.dat", "*.bmp", "*.ini"], Review: true));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return new Game(folder.Name, "AdvHD", folder.FullName, locations) { EngineTitle = title };
+    }
+
+    private static bool SafeComponent(string? value)
+    {
+        var text = value?.Trim();
+        return text is { Length: >= 1 and <= 100 } && text != "." && text != ".." &&
+            text.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+    }
+
+    private static Game Unidentified(DirectoryInfo folder, DirectoryInfo[] children, string[] executables)
+    {
+        var locations = new List<SaveLocation>();
+        var seen = new HashSet<string>(Compare);
+        void Consider(string path, string label, string evidence)
+        {
+            try
+            {
+                if (!Directory.Exists(path)) return;
+                var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+                if (!seen.Add(full)) return;
+                Add(locations, new SaveLocation(full, label, evidence, GenericFiles, true));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        }
+        static bool LikelySave(string name) => SaveFolder.IsMatch(name) ||
+            name.StartsWith("save", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith("save", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("存档") || name.Contains("存檔");
+
+        foreach (var child in children.Where(child => LikelySave(child.Name)))
+            Consider(child.FullName, "游戏内存档", "目录名像存档目录，已标为待确认。");
+        foreach (var container in children.Where(child =>
+            new[] { "data", "game", "content", "www" }.Contains(child.Name, Compare)))
+        {
+            try
+            {
+                foreach (var child in container.EnumerateDirectories().Take(64).Where(child => LikelySave(child.Name)))
+                    Consider(child.FullName, "游戏内嵌套存档", "在资源目录中发现疑似存档文件夹，已标为待确认。");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+
+        var names = new List<string> { folder.Name };
+        if (executables.Length > 0)
+            names.Add(Path.GetFileNameWithoutExtension(executables.OrderBy(name => name, Compare).First()));
+        foreach (var name in names.Where(name => name.Length is >= 2 and <= 80).Distinct(Compare).Take(2))
+        {
+            Consider(Path.Combine(SavedGames, name), "Saved Games", "与游戏同名的 Saved Games 目录，已标为待确认。");
+            Consider(Path.Combine(Documents, name), "文档目录", "与游戏同名的文档目录，已标为待确认。");
+        }
+
+        var (title, company) = ExecutableIdentity(folder.FullName, executables, true);
+        return new Game(folder.Name, "未识别", folder.FullName, locations)
+        {
+            EngineTitle = title,
+            LocalCompany = company,
+        };
+    }
+
     private static bool Skip(string name) => name.StartsWith('.') || Patches.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase))
         || new[] { "save", "savedata", "node_modules", "MonoBleedingEdge", "System Volume Information" }.Contains(name, Compare);
 
@@ -346,14 +490,27 @@ internal static class Library
                 Directory.GetFiles(game, "*.rpa").Length == 0 && !(game == At("game") && Directory.Exists(At("renpy")))) continue;
             string[] patterns = ["*.save", "persistent", "persistent.bak", "navigation.json"];
             Add(locations, new SaveLocation(Path.Combine(game, "saves"), "游戏内存档", "Ren’Py 的安装目录存档。", patterns));
-            string? engineTitle = null;
-            foreach (var script in scripts.OrderByDescending(path => Compare.Equals(Path.GetFileName(path), "options.rpy")))
+            var metadata = RenpyMetadata.Collect(game);
+            string? engineTitle = UsableTitle(RenpyMetadata.Only(metadata, "name"));
+            if (engineTitle is null)
             {
-                var config = Read(script);
-                engineTitle ??= UsableTitle(Regex.Match(config,
-                    """(?m)^\s*(?:define\s+|\$\s*)?config\.name\s*=\s*(?:_\(\s*)?["']([^"'\r\n]+)["']""").Groups[1].Value);
-                var match = Regex.Match(config, @"(?m)^[ \t]*(?:define[ \t]+|\$[ \t]*)?config\.save_directory[ \t]*=[ \t]*['""]([^'""\r\n]+)['""]");
-                if (!match.Success || !IsSafeRelative(match.Groups[1].Value)) continue;
+                foreach (var script in scripts.OrderByDescending(path => Compare.Equals(Path.GetFileName(path), "options.rpy")))
+                {
+                    engineTitle = UsableTitle(Regex.Match(Read(script),
+                        """(?m)^\s*(?:define\s+|\$\s*)?config\.name\s*=\s*(?:_\(\s*)?["']([^"'\r\n]+)["']""").Groups[1].Value);
+                    if (engineTitle is not null) break;
+                }
+            }
+            bool hasSavedir = metadata.ContainsKey("savedir");
+            string? savedir = RenpyMetadata.Only(metadata, "savedir");
+            string? saveDirectory = RenpyMetadata.Only(metadata, "save_directory");
+            if (hasSavedir)
+            {
+                if (savedir is not null && Path.IsPathFullyQualified(savedir))
+                    Add(locations, new SaveLocation(savedir, "用户存档", "从 config.savedir 解析。", patterns));
+            }
+            else if (saveDirectory is not null && IsSafeRelative(saveDirectory))
+            {
                 string? overrideRoot = Environment.GetEnvironmentVariable("RENPY_PATH_TO_SAVES");
                 if (string.IsNullOrWhiteSpace(overrideRoot))
                     overrideRoot = Key(Read(At("environment.txt")), "RENPY_PATH_TO_SAVES");
@@ -362,7 +519,7 @@ internal static class Library
                 var appData = string.IsNullOrWhiteSpace(overrideRoot)
                     ? portable is null ? Path.Combine(Roaming, "RenPy") : Path.Combine(portable.FullName, "Ren'Py Data")
                     : Path.GetFullPath(overrideRoot, root);
-                Add(locations, new SaveLocation(Path.Combine(appData, match.Groups[1].Value), "用户存档", "从 config.save_directory 解析。", patterns));
+                Add(locations, new SaveLocation(Path.Combine(appData, saveDirectory), "用户存档", "从 config.save_directory 解析。", patterns));
             }
             return new Game(folder.Name, "Ren’Py", root, locations) { EngineTitle = engineTitle };
         }
@@ -377,6 +534,19 @@ internal static class Library
                 var config = Read(At(Path.GetFileNameWithoutExtension(exe) + ".cf"));
                 engineTitle ??= UsableTitle(Key(config, "title"));
                 var value = Key(config, "datapath");
+                if (value.Length == 0)
+                {
+                    // Some builds append the configuration to the executable instead
+                    // of shipping a .cf file. Load it as data so no game code runs.
+                    foreach (var embedded in EngineConfig.EmbeddedOptions(At(exe)))
+                    {
+                        var match = Regex.Match(embedded,
+                            @"(?im)^[ \t]*-?datapath[ \t]*=[ \t]*([^\r\n\x00]+)");
+                        if (!match.Success) continue;
+                        value = match.Groups[1].Value.Trim().Trim('"', '\'').Replace(@"\\", @"\");
+                        break;
+                    }
+                }
                 if (value.Length == 0) continue;
                 value = Regex.Replace(value, @"\\x([0-9a-fA-F]{1,6})", match =>
                 {
@@ -386,9 +556,11 @@ internal static class Library
                 value = value.Replace("$(exepath)", root, StringComparison.OrdinalIgnoreCase)
                     .Replace("$(appdatapath)", Roaming, StringComparison.OrdinalIgnoreCase)
                     .Replace("$(vistapath)", Roaming, StringComparison.OrdinalIgnoreCase)
-                    .Replace("$(personalpath)", Documents, StringComparison.OrdinalIgnoreCase);
+                    .Replace("$(personalpath)", Documents, StringComparison.OrdinalIgnoreCase)
+                    .Replace("$(savedgamespath)", SavedGames, StringComparison.OrdinalIgnoreCase);
                 if (!value.Contains("$(") && (Path.IsPathFullyQualified(value) || IsSafeRelative(value)))
-                    Add(locations, new SaveLocation(Path.GetFullPath(value, root), "引擎配置位置", "从 .cf 的 datapath 解析。", KiriFiles));
+                    Add(locations, new SaveLocation(Path.GetFullPath(value, root), "引擎配置位置",
+                        "从 .cf 或可执行文件内嵌配置的 datapath 解析。", KiriFiles));
             }
             return Generic("吉里吉里 / KAG", "savedata", KiriFiles, configured: locations.Count > 0) with { EngineTitle = engineTitle };
         }
@@ -411,14 +583,89 @@ internal static class Library
             return new Game(folder.Name, "NScripter / ONScripter", root, locations) { EngineTitle = engineTitle };
         }
 
-        var tyrano = TyranoConfig(root);
-        if (tyrano is not null)
+        if (TryReadTyrano(root, out var tyrano, out var tyranoPackage))
         {
             var id = Key(tyrano, ";projectID").TrimEnd(';');
-            if (Key(tyrano, ";configSave").TrimEnd(';').Equals("file", StringComparison.OrdinalIgnoreCase) &&
-                IsSafeRelative(id) && id == Path.GetFileName(id) && id.IndexOfAny(['*', '?', '[', ']']) < 0)
-                Add(locations, new SaveLocation(root, "Tyrano 文件存档", "Config.tjs 指定文件存档。", [id + "_*.sav"]));
-            return new Game(folder.Name, "TyranoScript", root, locations) { EngineTitle = UsableTitle(Key(tyrano, ";gameTitle").TrimEnd(';')) };
+            if (IsTyranoId(id))
+            {
+                if (Key(tyrano, ";configSave").TrimEnd(';').Equals("file", StringComparison.OrdinalIgnoreCase))
+                    Add(locations, new SaveLocation(root, "Tyrano 文件存档", "Config.tjs 指定文件存档。", [id + "_*.sav"]));
+                else
+                {
+                    var profile = PackageName(tyranoPackage);
+                    if (profile is not null)
+                    {
+                        var leveldb = Path.Combine(Roaming, profile, "Local Storage", "leveldb");
+                        if (EngineConfig.ContainsMarker(leveldb, id))
+                            Add(locations, new SaveLocation(leveldb, "Electron WebStorage",
+                                "在 Chromium Local Storage 中匹配到 projectID。", []));
+                    }
+                }
+            }
+            return new Game(folder.Name, "TyranoScript", root, locations)
+            {
+                EngineTitle = UsableTitle(Key(tyrano, ";gameTitle").TrimEnd(';')) ??
+                    UsableTitle(PackageName(tyranoPackage)),
+            };
+        }
+
+        if (names.Contains("UnityPlayer.dll"))
+        {
+            string? engineTitle = null;
+            var data = children.FirstOrDefault(child => child.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase));
+            if (data is not null)
+            {
+                var lines = Read(Path.Combine(data.FullName, "app.info"))
+                    .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                if (lines.Length >= 2 && SafeComponent(lines[0]) && SafeComponent(lines[1]))
+                {
+                    string company = lines[0].Trim(), product = lines[1].Trim();
+                    engineTitle = UsableTitle(product);
+                    var path = Path.Combine(LocalLow, company, product);
+                    Add(locations, new SaveLocation(path, "Unity 用户存档",
+                        "从 Unity app.info 的公司与产品名称定位。", ["*.dat", "*.sav", "*.json", "*.es3"])
+                    {
+                        Review = !Directory.Exists(path),
+                    });
+                }
+            }
+            return new Game(folder.Name, "Unity", root, locations) { EngineTitle = engineTitle };
+        }
+
+        var web = Directory.Exists(At("www")) ? At("www") : root;
+        if (File.Exists(Path.Combine(web, "js", "rpg_core.js")))
+        {
+            string? engineTitle = null;
+            var system = Path.Combine(web, "data", "System.json");
+            if (File.Exists(system))
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(Read(system));
+                    if (document.RootElement.TryGetProperty("gameTitle", out var title))
+                        engineTitle = UsableTitle(title.GetString());
+                }
+                catch (JsonException) { }
+            }
+            Add(locations, new SaveLocation(Path.Combine(web, "save"), "游戏内存档",
+                "RPG Maker MV/MZ 的 save 目录。",
+                ["*.rpgsave", "*.rmmzsave", "global.rpgsave", "global.rmmzsave", "config.rpgsave"]));
+            return new Game(folder.Name, "RPG Maker MV / MZ", root, locations) { EngineTitle = engineTitle };
+        }
+
+        if (names.Contains("game.ini") && names.Any(name => Regex.IsMatch(name, @"^rgss\d{3}e?\.dll$", RegexOptions.IgnoreCase)))
+        {
+            bool newer = names.Any(name => name.StartsWith("rgss3", StringComparison.OrdinalIgnoreCase));
+            Add(locations, new SaveLocation(root, "游戏内存档", "RPG Maker 的安装目录存档。",
+                ["Save*.rvdata2", "Save*.rxdata", "Save*.rvdata", "*.rvdata2", "*.rxdata"]));
+            return new Game(folder.Name, newer ? "RPG Maker VX Ace" : "RPG Maker XP / VX", root, locations);
+        }
+
+        if (names.Contains("data.wolf") || names.Contains("wolfrpg.dll"))
+        {
+            Add(locations, new SaveLocation(Directory.Exists(At("SaveData")) ? At("SaveData") : At("save"),
+                "游戏内存档", "Wolf RPG 的存档目录。", ["*.sav", "*.dat", "*.cfg"]));
+            return new Game(folder.Name, "Wolf RPG", root, locations);
         }
 
         if (File.Exists(At(@"data\game.vseal")) && names.Contains("sdl3.dll"))
@@ -430,6 +677,14 @@ internal static class Library
             }
             return new Game(folder.Name, "VersaEngine", root, locations);
         }
+
+        if (names.Contains("configure.cfg") && names.Contains("configure.exe") &&
+            names.Contains("data.bin") && names.Contains("script.bin"))
+            return Escude(folder, executables);
+
+        if (names.Contains("ism.exe") && names.Contains("ism.dll")) return Ism(folder, executables);
+
+        if (names.Contains("AdvHD.exe")) return Advhd(folder, executables);
 
         if (names.Contains("iarsys.dll") || names.Contains("iarsys64.dll") || HasExtension(".pfs")) return Generic("Artemis", "savedata", ArtemisFiles);
         if (names.Overlaps(["cs2.exe", "cs2conf.dll", "cs2confx.dll"])) return Generic("CatSystem2", "save", ["save*.dat"]);
@@ -453,7 +708,7 @@ internal static class Library
             return Generic("AliceSoft", "SaveData", ["*.asd", "*.sav", "*.vsf", "*.msk", "*.qnt"]);
         if (HasExtension(".gdb") && HasExtension(".arc")) return Generic("BGI / Ethornell", "UserData", ["*.sud"]);
         if (names.Contains("Start.exe") && names.Contains("scr.arc") && names.Contains("message.dat") &&
-            names.Contains("params.dat") && IsKaguyaAdvGame(At("Start.exe")))
+            names.Contains("params.dat") && Directory.Exists(At("Save")))
             return Generic("Atelier Kaguya / AdvGame Module", "Save",
                 ["*.ini", "save*.dat", "save*.bmp", "qsave*.dat", "qsave*.bmp"]);
         return null;
@@ -472,29 +727,22 @@ internal static class Library
         }
     }
 
-    private static bool IsKaguyaAdvGame(string path)
-    {
-        try
-        {
-            var version = FileVersionInfo.GetVersionInfo(path);
-            return Compare.Equals(version.ProductName, "AdvGame Module") &&
-                Compare.Equals(version.OriginalFilename, "AdvGame.exe") &&
-                Compare.Equals(version.CompanyName, "アトリエかぐや");
-        }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
-    }
-
     private static string RuneValue(int code) => System.Text.Rune.TryCreate(code, out var rune) ? rune.ToString() : "\uFFFD";
 
-    private static string? TyranoConfig(string installation)
+    private static bool TryReadTyrano(string installation, out string config, out string package)
     {
+        config = "";
+        package = "";
         foreach (var content in new[] { installation, Path.Combine(installation, "resources", "app") })
-            if (File.Exists(Path.Combine(content, "tyrano", "tyrano.js")))
-                return Read(Path.Combine(content, "data", "system", "Config.tjs"));
+        {
+            if (!File.Exists(Path.Combine(content, "tyrano", "tyrano.js"))) continue;
+            config = Read(Path.Combine(content, "data", "system", "Config.tjs"));
+            package = Read(Path.Combine(content, "package.json"));
+            return true;
+        }
 
         var path = Path.Combine(installation, "resources", "app.asar");
-        if (!File.Exists(path)) return null;
+        if (!File.Exists(path)) return false;
         try
         {
             using var file = File.OpenRead(path);
@@ -503,24 +751,54 @@ internal static class Library
             uint headerSize = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
             uint jsonSize = BinaryPrimitives.ReadUInt32LittleEndian(header[12..]);
             if (BinaryPrimitives.ReadUInt32LittleEndian(header) != 4 || headerSize < 8 ||
-                jsonSize == 0 || jsonSize > Math.Min(16 << 20, headerSize - 8)) return null;
+                jsonSize == 0 || jsonSize > Math.Min(16 << 20, headerSize - 8)) return false;
             var json = new byte[jsonSize];
             file.ReadExactly(json);
             using var index = JsonDocument.Parse(json);
-            if (!TryAsarEntry(index.RootElement, ["tyrano", "tyrano.js"], out _)) return null;
-            if (!TryAsarEntry(index.RootElement, ["data", "system", "Config.tjs"], out var config) ||
-                !config.TryGetProperty("offset", out var rawOffset) || rawOffset.ValueKind != JsonValueKind.String ||
-                !long.TryParse(rawOffset.GetString(), out var offset) || offset < 0 ||
-                !config.TryGetProperty("size", out var rawSize) || rawSize.ValueKind != JsonValueKind.Number ||
-                !rawSize.TryGetInt32(out var length) || length is <= 0 or > (1 << 20) ||
-                offset > file.Length - (8 + (long)headerSize) - length) return "";
-            file.Position = 8 + headerSize + offset;
-            using var reader = new StreamReader(new MemoryStream(ReadMember(file, length)));
-            return reader.ReadToEnd();
+            if (!TryAsarEntry(index.RootElement, ["tyrano", "tyrano.js"], out _)) return false;
+            config = ReadAsarText(file, headerSize, index.RootElement, ["data", "system", "Config.tjs"], 1 << 20) ?? "";
+            package = ReadAsarText(file, headerSize, index.RootElement, ["package.json"], 64 << 10) ?? "";
+            return true;
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-        catch (JsonException) { return null; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (JsonException) { return false; }
+    }
+
+    private static string? ReadAsarText(Stream file, uint headerSize, JsonElement root, string[] names, int maxLength)
+    {
+        if (!TryAsarEntry(root, names, out var entry) ||
+            !entry.TryGetProperty("offset", out var rawOffset) || rawOffset.ValueKind != JsonValueKind.String ||
+            !long.TryParse(rawOffset.GetString(), out var offset) || offset < 0 ||
+            !entry.TryGetProperty("size", out var rawSize) || rawSize.ValueKind != JsonValueKind.Number ||
+            !rawSize.TryGetInt32(out var length) || length is <= 0 || length > maxLength ||
+            offset > file.Length - (8 + (long)headerSize) - length) return null;
+        file.Position = 8 + (long)headerSize + offset;
+        using var reader = new StreamReader(new MemoryStream(ReadMember(file, length)));
+        return reader.ReadToEnd();
+    }
+
+    private static bool IsTyranoId(string id) => id.Length is > 0 and <= 80 && IsSafeRelative(id) &&
+        id == Path.GetFileName(id) && id.IndexOfAny(['*', '?', '[', ']']) < 0;
+
+    private static string? PackageName(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            foreach (var key in new[] { "productName", "name" })
+            {
+                if (!document.RootElement.TryGetProperty(key, out var value) ||
+                    value.ValueKind != JsonValueKind.String) continue;
+                var name = value.GetString()?.Trim();
+                if (string.IsNullOrEmpty(name) || name.Length > 80 || name is "." or ".." ||
+                    name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
+                return name;
+            }
+        }
+        catch (JsonException) { }
+        return null;
     }
 
     private static bool TryAsarEntry(JsonElement node, string[] names, out JsonElement entry)

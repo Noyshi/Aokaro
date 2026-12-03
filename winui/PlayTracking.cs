@@ -26,21 +26,6 @@ internal sealed partial class MainWindow
     private static string Duration(long seconds) => seconds >= 3600 ? $"{seconds / 3600} 小时 {seconds / 60 % 60} 分钟"
         : seconds >= 60 ? $"{seconds / 60} 分钟" : $"{seconds} 秒";
 
-    private void RenderStatistics()
-    {
-        var played = scan.Games.Select(game => (Game: game, Record: settings.PlayRecordFor(game.Folder)))
-            .Where(item => item.Record.Launches > 0).OrderByDescending(item => item.Record.LastPlayed).ToArray();
-        var total = played.Sum(item => item.Record.Seconds +
-            (long)(playSessions.GetValueOrDefault(item.Game.Folder)?.Elapsed.TotalSeconds ?? 0));
-        detail.Children.Add(Card(Group(Label("游戏库概览", 22, bold: true),
-            Label($"总时长 {Duration(total)}  ·  玩过 {played.Length} 款  ·  启动 {played.Sum(item => item.Record.Launches)} 次", 15))));
-        var list = Group(Label("最近游玩", 19, bold: true));
-        if (played.Length == 0) list.Children.Add(Label("从 Aokaro 启动游戏后，这里会显示游玩记录。", 14, muted: true));
-        foreach (var entry in played)
-            list.Children.Add(Group(Label(DisplayTitle(entry.Game), 16, bold: true), Label(PlaySummary(entry.Game), 13, muted: true)));
-        detail.Children.Add(Card(list));
-    }
-
     private async Task TrackPlay(Game game, Process process)
     {
         using (process) await TrackPlayUntil(game, token => process.WaitForExitAsync(token));
@@ -51,6 +36,7 @@ internal sealed partial class MainWindow
         var clock = Stopwatch.StartNew();
         playSessions[game.Folder] = clock;
         homePlaybackChanged?.Invoke();
+        RefreshCards();
         try { await waitForExit(metadataLifetime.Token); }
         catch (OperationCanceledException) when (metadataLifetime.IsCancellationRequested) { }
         catch (InvalidOperationException) { }
@@ -66,8 +52,8 @@ internal sealed partial class MainWindow
                 }
                 if (!closing)
                 {
-                    if (currentPage == Page.Statistics) Render();
-                    else UpdateGameView(game);
+                    RefreshCards();
+                    UpdateGameView(game);
                 }
             }
         }

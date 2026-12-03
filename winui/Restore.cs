@@ -49,8 +49,11 @@ internal static partial class Snapshots
             if (!entry.FullName.StartsWith("saves/", StringComparison.Ordinal)) throw new InvalidDataException();
             var parts = entry.FullName[6..].Split('/');
             if (parts.Any(InvalidComponent)) throw new InvalidDataException();
-            var path = Path.Combine(target, Path.Combine(parts));
-            if (!paths.Add(path)) throw new InvalidDataException();
+            string path;
+            try { path = Path.GetFullPath(Path.Combine(target, Path.Combine(parts))); }
+            catch (ArgumentException) { throw new InvalidDataException(); }
+            if (!Within(path, target) || path.Equals(target, StringComparison.OrdinalIgnoreCase) || !paths.Add(path))
+                throw new InvalidDataException();
             CheckPath(path, directory: false);
             files.Add(new(entry, path, Path.Combine(work, $"new-{files.Count}"), Path.Combine(work, $"old-{files.Count}"),
                 File.Exists(path) ? State(path) : null));

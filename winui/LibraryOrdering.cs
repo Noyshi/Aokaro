@@ -13,7 +13,7 @@ internal sealed record LibraryCardOrder(Game Game, string Title, string? Publish
     internal bool InView(LibraryViewKind view) => view switch
     {
         LibraryViewKind.Favorites => Entry?.Favorite == true,
-        LibraryViewKind.Recent => Playing || Play.Launches > 0 || Play.LastPlayed is not null,
+        LibraryViewKind.Recent => Entry?.HiddenFromRecent != true && (Playing || Play.Launches > 0 || Play.LastPlayed is not null),
         LibraryViewKind.Completed => Entry?.Completed == true,
         _ => true,
     };
@@ -26,7 +26,7 @@ internal sealed record LibraryCardOrder(Game Game, string Title, string? Publish
             LibrarySort.Recent => games.OrderByDescending(item => item.Playing).ThenByDescending(item => item.Play.LastPlayed),
             LibrarySort.Added => games.OrderByDescending(item => item.Entry?.AddedAt),
             LibrarySort.Publisher => games.OrderBy(item => string.IsNullOrWhiteSpace(item.Publisher))
-                .ThenBy(item => item.Publisher, titles),
+                .ThenBy(item => item.Publisher?.Trim(), titles),
             _ => games.OrderBy(item => item.Title, titles),
         };
         return ordered.ThenBy(item => item.Title, titles).ThenBy(item => item.Game.Folder, StringComparer.OrdinalIgnoreCase)

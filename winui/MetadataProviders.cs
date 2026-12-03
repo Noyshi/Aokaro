@@ -66,7 +66,7 @@ internal static partial class Metadata
             ?? compatible.FirstOrDefault(item => item.Description.Length > 0);
         var covers = compatible.Where(item => item.Cover is not null)
             .OrderByDescending(item => item.PortraitCover).DistinctBy(item => item.Cover).ToArray();
-        var cover = preferred.Source == KunSource && preferred.Cover is not null ? preferred : covers.FirstOrDefault();
+        var cover = covers.FirstOrDefault();
         var banners = compatible.Where(item => item.Banner is not null).ToArray();
         var characters = new List<CharacterMetadata>();
         foreach (var character in compatible.SelectMany(item => item.Characters))

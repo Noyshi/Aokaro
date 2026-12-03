@@ -28,11 +28,11 @@ internal sealed partial class MainWindow : Window
     private readonly TextBlock sectionHeading = Label("游戏库", 28);
     private readonly ScrollViewer detailScroll = new();
     private readonly Button back;
-    private enum Page { Home, Library, Game, History, Statistics, Downloads, Settings, About }
+    private enum Page { Home, Library, Recent, Favorites, Completed, Game, History, Downloads, Settings, About }
     private Page currentPage;
     private bool busy;
     private string? selectedPath;
-    private bool detailsFromHome;
+    private Page detailsOriginPage = Page.Library;
     private double libraryOffset;
     private Settings settings = Settings.Load();
     private ScanResult scan = new([], 0, 0);
@@ -102,8 +102,10 @@ internal sealed partial class MainWindow : Window
         titleBar.Resources["TitleBarIconMargin"] = new Thickness(0, 0, 8, 0);
         var home = new NavigationViewItem { FontFamily = Typeface, Content = "首页", Tag = "home", Icon = new SymbolIcon(Symbol.Home) };
         var library = new NavigationViewItem { FontFamily = Typeface, Content = "游戏库", Tag = "library", Icon = new SymbolIcon(Symbol.Library) };
+        var recent = new NavigationViewItem { FontFamily = Typeface, Content = "最近在玩", Tag = "recent", Icon = SystemIcon("\uE823") };
+        var favorites = new NavigationViewItem { FontFamily = Typeface, Content = "收藏", Tag = "favorites", Icon = SystemIcon("\uE734") };
+        var completed = new NavigationViewItem { FontFamily = Typeface, Content = "已通关", Tag = "completed", Icon = SystemIcon("\uE73E") };
         var backups = new NavigationViewItem { FontFamily = Typeface, Content = "备份记录", Tag = "history", Icon = new SymbolIcon(Symbol.Save) };
-        var statistics = new NavigationViewItem { FontFamily = Typeface, Content = "游玩统计", Tag = "statistics", Icon = SystemIcon("\uE9D9") };
         var about = new NavigationViewItem { FontFamily = Typeface, Content = "关于", Tag = "about", Icon = SystemIcon(InfoGlyph) };
         var preferences = new NavigationViewItem { FontFamily = Typeface, Content = "设置", Tag = "settings", Icon = new SymbolIcon(Symbol.Setting) };
         navigation.PaneDisplayMode = NavigationViewPaneDisplayMode.Left;
@@ -119,7 +121,9 @@ internal sealed partial class MainWindow : Window
         navigation.Resources["NavigationViewContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         navigation.MenuItems.Add(home);
         navigation.MenuItems.Add(library);
-        navigation.MenuItems.Add(statistics);
+        navigation.MenuItems.Add(recent);
+        navigation.MenuItems.Add(favorites);
+        navigation.MenuItems.Add(completed);
         navigation.MenuItems.Add(backups);
         navigation.FooterMenuItems.Add(DownloadsItem());
         navigation.FooterMenuItems.Add(preferences);
@@ -131,17 +135,17 @@ internal sealed partial class MainWindow : Window
             var page = (item.Tag as string) switch
             {
                 "home" => Page.Home, "history" => Page.History, "settings" => Page.Settings, "downloads" => Page.Downloads,
-                "statistics" => Page.Statistics,
+                "recent" => Page.Recent, "favorites" => Page.Favorites, "completed" => Page.Completed,
                 "about" => Page.About, _ => Page.Library,
             };
             if (page == currentPage) return;
-            if (currentPage == Page.Library) libraryOffset = detailScroll.VerticalOffset;
+            if (IsLibraryPage(currentPage)) libraryOffset = detailScroll.VerticalOffset;
             notice.IsOpen = false;
             currentPage = page;
             if (page == Page.History)
                 await Execute(async () => snapshots = await Task.Run(() => Snapshots.Find(settings.BackupDirectory)));
             Render();
-            ScrollTo(page == Page.Library ? libraryOffset : 0);
+            ScrollTo(IsLibraryPage(page) ? libraryOffset : 0);
         };
         var workspace = (Border)XamlReader.Load("""
             <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -181,8 +185,8 @@ internal sealed partial class MainWindow : Window
         foreach (var item in navItems) item.IsEnabled = false;
         notice.IsOpen = false;
         try { await action(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+        catch (OperationCanceledException) { }
+        catch (Exception error)
         {
             Notify(error.Message, InfoBarSeverity.Error);
         }
@@ -194,6 +198,9 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    private static bool IsLibraryPage(Page page) =>
+        page is Page.Library or Page.Recent or Page.Favorites or Page.Completed;
+
     private void Render()
     {
         homeRefresh = null;
@@ -201,71 +208,78 @@ internal sealed partial class MainWindow : Window
         detail.Children.Clear();
         var game = currentPage == Page.Game ? scan.Games.FirstOrDefault(x =>
             string.Equals(x.Folder, selectedPath, StringComparison.OrdinalIgnoreCase)) : null;
-        if (currentPage == Page.Game && game is null) currentPage = detailsFromHome ? Page.Home : Page.Library;
-        var library = currentPage == Page.Library;
+        if (currentPage == Page.Game && game is null) currentPage = detailsOriginPage;
+        if (IsLibraryPage(currentPage))
+        {
+            var view = currentPage switch
+            {
+                Page.Recent => LibraryViewKind.Recent,
+                Page.Favorites => LibraryViewKind.Favorites,
+                Page.Completed => LibraryViewKind.Completed,
+                _ => LibraryViewKind.All,
+            };
+            if (view != libraryView)
+            {
+                EndLibraryManage();
+                libraryView = view;
+                libraryCardsDirty = true;
+            }
+        }
+        else
+        {
+            EndLibraryManage();
+        }
+        var library = IsLibraryPage(currentPage);
+        var management = currentPage is Page.Recent or Page.Favorites or Page.Completed;
+        if (library) UpdateLibrarySortButton();
         if (library && libraryCardsDirty) RefreshCards();
         var empty = library && scan.Games.Count == 0;
         var canRescanEmpty = empty && settings.Sources.Length > 0;
         header.Visibility = empty && !canRescanEmpty ? Visibility.Collapsed : Visibility.Visible;
         sectionHeading.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         libraryTools.Visibility = library ? Visibility.Visible : Visibility.Collapsed;
-        addSource.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        addSource.Visibility = currentPage == Page.Library && !empty ? Visibility.Visible : Visibility.Collapsed;
         scopePicker.Visibility = library && settings.Sources.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        manageSources.Visibility = settings.Sources.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        manageSources.Visibility = currentPage == Page.Library && !empty && settings.Sources.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        manageGames.Visibility = management && !empty ? Visibility.Visible : Visibility.Collapsed;
+        rescan.Visibility = currentPage == Page.Library ? Visibility.Visible : Visibility.Collapsed;
+        selectionRemove.Visibility = management && !empty && libraryManageMode ? Visibility.Visible : Visibility.Collapsed;
+        selectionStatus.Visibility = management && !empty && libraryManageMode ? Visibility.Visible : Visibility.Collapsed;
+        if (management) UpdateSelectionStatus();
         emptyAdd.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         detailScroll.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         libraryStatus.Visibility = library && !empty ? Visibility.Visible : Visibility.Collapsed;
         back.Visibility = game is null ? Visibility.Collapsed : Visibility.Visible;
-        if (game is not null) NameAction(back, detailsFromHome ? "返回首页" : "返回游戏库");
+        if (game is not null) NameAction(back, detailsOriginPage == Page.Home ? "返回首页" : "返回游戏库");
         Grid.SetColumn(sectionHeading, game is null ? 0 : 1);
         sectionHeading.Text = currentPage switch
         {
             Page.Home => "首页", Page.History => "备份记录", Page.Settings => "设置", Page.Downloads => "元数据下载",
-            Page.Statistics => "游玩统计",
+            Page.Recent => "最近在玩", Page.Favorites => "收藏", Page.Completed => "已通关",
             Page.About => "关于", Page.Game => DisplayTitle(game!), _ => LibraryHeading,
         };
         if (empty) return;
         if (currentPage == Page.Home) RenderHome();
-        else if (currentPage == Page.Statistics) RenderStatistics();
         else if (currentPage == Page.Downloads) RenderDownloads();
         else if (currentPage == Page.Settings) RenderMetadataSettings();
         else if (currentPage == Page.About) RenderAbout();
         else if (currentPage == Page.History) RenderHistory();
         else if (game is not null) RenderGame(game);
-        else detail.Children.Add(gallery);
+        else if (IsLibraryPage(currentPage))
+        {
+            detail.Children.Add(gallery);
+            QueueLibraryViewport();
+        }
         AnimateIn(detail);
     }
 
     private void RenderGame(Game game)
     {
-        var saves = Group(Action("添加位置", async () =>
-            {
-                var path = await PickFolder(game.Folder);
-                if (path is null) return;
-                settings = Settings.Update(latest =>
-                {
-                    latest.Manual.TryGetValue(game.Folder, out var paths);
-                    latest.Manual[game.Folder] = (paths ?? []).Append(path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                    return latest;
-                });
-                await RefreshLibrary();
-            }));
-        if (game.Locations.Count == 0) saves.Children.Add(Label("暂无已识别的存档位置", 14, muted: true));
-        foreach (var location in game.Locations) saves.Children.Add(LocationCard(game, location));
-        var expander = new Expander
-        {
-            Header = $"存档位置 · {game.Locations.Count}", Content = saves,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            FontFamily = Typeface,
-        };
-        detail.Children.Add(Card(Group(Label(game.Engine, 13, muted: true), Label(PlaySummary(game), 15),
-            PathLabel(game.Folder),
-            Actions(Action("启动游戏", () => LaunchGame(game), accent: true),
-                Action("游戏目录", () => Open(game.Folder)), SaveFolderButton(game), MatchMetadataButton(game),
-                Action(Metadata.IsLocked(game) ? "解锁元数据" : "锁定元数据",
-                    () => ToggleMetadataLock(game), enabled: CachedDetails(game) is not null)),
-            expander)));
+        detail.Children.Add(GameHero(game));
+        detail.Children.Add(GameFacts(game));
         RenderGameMetadata(game);
+        detail.Children.Add(GameSaves(game));
     }
 
     private static Task Open(string path)
@@ -288,6 +302,8 @@ internal sealed partial class MainWindow : Window
             if (!Directory.Exists(game.Folder)) throw new IOException("Steam 游戏安装目录无法访问。");
             using var client = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"steam://rungameid/{steamId}")
             { UseShellExecute = true });
+            if (entry.HiddenFromRecent)
+                settings = Settings.Update(latest => latest.ShowRecent(game.Folder));
             _ = TrackSteamLaunch(game);
             return;
         }
@@ -309,8 +325,12 @@ internal sealed partial class MainWindow : Window
         try
         {
             settings = Settings.Update(latest =>
-                (remember ? latest.SetLauncher(game.Folder, path) : latest).UpdatePlayRecord(game.Folder,
-                    record => record with { Launches = record.Launches + 1, LastPlayed = DateTimeOffset.UtcNow }));
+            {
+                var next = remember ? latest.SetLauncher(game.Folder, path) : latest;
+                if (entry.HiddenFromRecent) next = next.ShowRecent(game.Folder);
+                return next.UpdatePlayRecord(game.Folder,
+                    record => record with { Launches = record.Launches + 1, LastPlayed = DateTimeOffset.UtcNow });
+            });
         }
         finally
         {
@@ -739,4 +759,3 @@ internal sealed partial class MainWindow : Window
         return border;
     }
 }
-

@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 Noyshi -->
 
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.5.2.0" name="Aokaro.Desktop"/>
+  <assemblyIdentity version="0.5.15.0" name="Aokaro.Desktop"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security>
   </trustInfo>

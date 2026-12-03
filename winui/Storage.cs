@@ -12,6 +12,7 @@ internal sealed record LibraryEntry(string Folder, string Title, string Engine)
     public DateTimeOffset? AddedAt { get; init; }
     public bool Favorite { get; init; }
     public bool Completed { get; init; }
+    public bool HiddenFromRecent { get; init; }
 }
 internal sealed record GameSource(string Path, bool Single)
 {
@@ -30,7 +31,8 @@ internal sealed record GameSource(string Path, bool Single)
 }
 
 internal sealed record PlayRecord(int Launches, long Seconds, DateTimeOffset? LastPlayed);
-internal sealed record GameCustomization(string? Title, string? Description, string? Cover);
+internal sealed record GameCustomization(string? Title, string? Description, string? Cover,
+    string? Banner = null, CharacterMetadata[]? Characters = null);
 
 internal sealed record Settings(string Library, string BackupDirectory, Dictionary<string, string[]> Manual)
 {
@@ -56,7 +58,7 @@ internal sealed record Settings(string Library, string BackupDirectory, Dictiona
         var updated = SetLauncher(folder, launcher);
         var customizations = new Dictionary<string, GameCustomization>(GameCustomizations);
         string key = folder.ToUpperInvariant();
-        if (changes is { Title: null, Description: null, Cover: null }) customizations.Remove(key);
+        if (changes is { Title: null, Description: null, Cover: null, Banner: null, Characters: null }) customizations.Remove(key);
         else customizations[key] = changes;
         return updated with { GameCustomizations = customizations };
     }
@@ -100,7 +102,10 @@ internal sealed record Settings(string Library, string BackupDirectory, Dictiona
     internal Settings AddSource(GameSource source, IEnumerable<Game> chosen)
     {
         var exists = Sources.Any(s => SameSource(s, source));
-        return (this with { Library = source.Path, Sources = exists ? Sources : [.. Sources, source] }).Include(chosen);
+        return (this with {
+            Library = source.Single ? Library : source.Path,
+            Sources = exists ? Sources : [.. Sources, source],
+        }).Include(chosen);
     }
 
     private static bool SameSource(GameSource a, GameSource b) =>
@@ -139,6 +144,19 @@ internal sealed record Settings(string Library, string BackupDirectory, Dictiona
         LibraryViewKind.Completed => entry with { Completed = !entry.Completed },
         _ => throw new ArgumentOutOfRangeException(nameof(mark)),
     });
+
+    internal Settings SetGameMark(string folder, LibraryViewKind mark, bool value) => UpdateEntry(folder, entry => mark switch
+    {
+        LibraryViewKind.Favorites => entry with { Favorite = value },
+        LibraryViewKind.Completed => entry with { Completed = value },
+        _ => throw new ArgumentOutOfRangeException(nameof(mark)),
+    });
+
+    internal Settings HideRecent(string folder) => EntryFor(folder) is null
+        ? this : UpdateEntry(folder, entry => entry with { HiddenFromRecent = true });
+
+    internal Settings ShowRecent(string folder) => EntryFor(folder) is null
+        ? this : UpdateEntry(folder, entry => entry with { HiddenFromRecent = false });
 
     private Settings UpdateEntry(string folder, Func<LibraryEntry, LibraryEntry> update)
     {
@@ -276,8 +294,42 @@ internal sealed record Settings(string Library, string BackupDirectory, Dictiona
         catch (ArgumentException error) { throw new IOException("设置文件包含无效路径，原文件已保留。", error); }
     }
 
-    private static Settings Empty() => new("",
-        Path.Combine(DataDirectory, "Backups"), new(StringComparer.OrdinalIgnoreCase)) { Members = [] };
+    private static string? PreviousPythonBackupDirectory()
+    {
+        try
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var settings = Path.Combine(local, "Aokaro", "settings.json");
+            if (File.Exists(settings))
+            {
+                var info = new FileInfo(settings);
+                if (info.Length is > 0 and <= 1 << 20 &&
+                    (info.Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    using var document = JsonDocument.Parse(File.ReadAllText(settings));
+                    if (document.RootElement.TryGetProperty("backup_directory", out var value) &&
+                        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text)
+                    {
+                        var directory = Path.GetFullPath(text);
+                        if (Directory.Exists(directory)) return directory;
+                    }
+                }
+            }
+            var fallback = Path.Combine(local, "Aokaro", "Backups");
+            return Directory.Exists(fallback) ? fallback : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (JsonException) { return null; }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
+    }
+
+    private static Settings Empty()
+    {
+        var backup = PreviousPythonBackupDirectory() ?? Path.Combine(DataDirectory, "Backups");
+        return new("", backup, new(StringComparer.OrdinalIgnoreCase)) { Members = [] };
+    }
 
     internal void Save()
     {

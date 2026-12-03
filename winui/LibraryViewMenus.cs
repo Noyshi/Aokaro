@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Noyshi
 
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
@@ -7,9 +8,9 @@ namespace Aokaro;
 
 internal sealed partial class MainWindow
 {
-    private bool recentSortOverridden;
-    private LibrarySort SelectedLibrarySort => libraryView == LibraryViewKind.Recent && !recentSortOverridden
-        ? LibrarySort.Recent : settings.GameSort;
+    private LibrarySort SelectedLibrarySort => libraryView == LibraryViewKind.Recent
+        ? LibrarySort.Recent
+        : settings.GameSort == LibrarySort.Recent ? LibrarySort.Name : settings.GameSort;
 
     private string LibraryHeading => libraryView switch
     {
@@ -19,13 +20,29 @@ internal sealed partial class MainWindow
         _ => "游戏库",
     };
 
+    private static string SortTitle(LibrarySort sort) => sort switch
+    {
+        LibrarySort.Recent => "最近在玩",
+        LibrarySort.Added => "添加时间",
+        LibrarySort.Publisher => "发行厂商",
+        _ => "名称",
+    };
+
+    private void UpdateLibrarySortButton()
+    {
+        var recent = libraryView == LibraryViewKind.Recent;
+        librarySortButton.Visibility = recent ? Visibility.Collapsed : Visibility.Visible;
+        librarySortButton.Content = "排序 · " + SortTitle(SelectedLibrarySort);
+        AutomationProperties.SetItemStatus(librarySortButton, recent ? "最近在玩" : SortTitle(SelectedLibrarySort));
+    }
+
     private void BuildLibraryViewMenus()
     {
         var sortMenu = new MenuFlyout();
         foreach (var (sort, title) in new[]
         {
-            (LibrarySort.Recent, "最近在玩"), (LibrarySort.Added, "添加时间"),
-            (LibrarySort.Name, "名称"), (LibrarySort.Publisher, "发行厂家"),
+            (LibrarySort.Added, "添加时间"), (LibrarySort.Name, "名称"),
+            (LibrarySort.Publisher, "发行厂商"),
         })
         {
             var item = new RadioMenuFlyoutItem { Text = title, GroupName = "LibrarySort", FontFamily = Typeface };
@@ -33,8 +50,7 @@ internal sealed partial class MainWindow
             item.Click += async (_, _) => await Execute(() =>
             {
                 settings = Settings.Update(latest => latest with { GameSort = sort });
-                recentSortOverridden = libraryView == LibraryViewKind.Recent;
-                AutomationProperties.SetItemStatus(librarySortButton, title);
+                UpdateLibrarySortButton();
                 RefreshCards();
                 ScrollTo(0);
                 return Task.CompletedTask;
@@ -42,27 +58,6 @@ internal sealed partial class MainWindow
             sortMenu.Items.Add(item);
         }
         librarySortButton.Flyout = sortMenu;
-        var viewMenu = new MenuFlyout();
-        foreach (var (view, title) in new[]
-        {
-            (LibraryViewKind.All, "全部游戏"), (LibraryViewKind.Favorites, "收藏"),
-            (LibraryViewKind.Recent, "最近在玩"), (LibraryViewKind.Completed, "已通关"),
-        })
-        {
-            var item = new RadioMenuFlyoutItem { Text = title, GroupName = "LibraryView", FontFamily = Typeface };
-            viewMenu.Opening += (_, _) => item.IsChecked = libraryView == view;
-            item.Click += (_, _) =>
-            {
-                libraryView = view;
-                recentSortOverridden = false;
-                sectionHeading.Text = LibraryHeading;
-                AutomationProperties.SetItemStatus(libraryViewButton, title);
-                RefreshCards();
-                ScrollTo(0);
-            };
-            viewMenu.Items.Add(item);
-        }
-        libraryViewButton.Flyout = viewMenu;
     }
 
     private void AddGameMarks(MenuFlyout menu, Game game)

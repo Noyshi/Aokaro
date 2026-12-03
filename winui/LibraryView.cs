@@ -17,12 +17,14 @@ internal sealed partial class MainWindow
     private readonly StackPanel libraryTools = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button addSource = new() { Content = "添加", FontFamily = Typeface };
     private readonly Button manageSources = new() { Content = "管理", FontFamily = Typeface };
+    private readonly Button manageGames = new() { Content = "管理", FontFamily = Typeface, Visibility = Visibility.Collapsed };
+    private readonly Button selectionRemove = new() { Content = "移除", FontFamily = Typeface, Visibility = Visibility.Collapsed };
+    private readonly TextBlock selectionStatus = Label("", 12, muted: true);
     private readonly Button librarySortButton = new() { Content = "排序", FontFamily = Typeface };
-    private readonly Button libraryViewButton = new() { Content = "视图", FontFamily = Typeface };
     private readonly Button rescan = new() { MinWidth = 40, Height = 32, Padding = new Thickness(0) };
     private const string RefreshGlyph = "\uE72C";
     private readonly FontIcon refreshIcon = new() { Glyph = RefreshGlyph, FontSize = 14, Width = 16, Height = 16 };
-    private readonly ComboBox scopePicker = new() { FontFamily = Typeface, HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 230 };
+    private readonly ComboBox scopePicker = new() { FontFamily = Typeface, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 230 };
     private string? selectedScope;
     private bool updatingScopes;
     private readonly StackPanel gallery = new() { Spacing = 16 };
@@ -34,7 +36,8 @@ internal sealed partial class MainWindow
     private readonly Grid emptyAdd = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly ProgressRing scanning = new() { IsActive = false, Width = 22, Height = 22, IsHitTestVisible = false,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
-    private sealed record LibraryTile(Grid Root, Button Face, Grid Content, Grid Cover, TextBlock Title, string? CoverPath);
+    private sealed record LibraryTile(Grid Root, Button Face, Grid Content, Grid Cover, TextBlock Title,
+        TextBlock State, string? CoverPath, Border Selection, Border MetadataBadge);
     private readonly Dictionary<string, LibraryTile> libraryTiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly UISettings uiSettings = new();
     private IReadOnlyList<Game> visibleGames = [];
@@ -44,6 +47,9 @@ internal sealed partial class MainWindow
     private readonly DispatcherTimer searchDelay = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private readonly DispatcherTimer libraryUpdateDelay = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private bool libraryCardsDirty = true;
+    private readonly HashSet<string> selectedGames = new(StringComparer.OrdinalIgnoreCase);
+    private bool libraryManageMode;
+    private int libraryViewportAttempts;
 
     private void BuildLibrary()
     {
@@ -51,15 +57,23 @@ internal sealed partial class MainWindow
         addSource.Flyout = AddMenu();
         manageSources.Click += async (_, _) => await Execute(ManageSources);
         AutomationProperties.SetName(manageSources, "管理游戏库和单独添加的游戏");
+        manageGames.Click += async (_, _) => await Execute(ToggleLibraryManage);
+        AutomationProperties.SetName(manageGames, "管理最近在玩、收藏或已通关游戏");
         libraryTools.Children.Add(addSource);
         libraryTools.Children.Add(manageSources);
+        libraryTools.Children.Add(manageGames);
         BuildLibraryViewMenus();
         libraryTools.Children.Add(librarySortButton);
-        libraryTools.Children.Add(libraryViewButton);
         rescan.Content = refreshIcon;
         NameAction(rescan, "重新扫描");
         rescan.Click += async (_, _) => await Execute(() => RefreshLibrary(discover: true));
         libraryTools.Children.Add(rescan);
+        selectionRemove.Click += async (_, _) => await Execute(RemoveSelectedGames);
+        NameAction(selectionRemove, "移除所选游戏");
+        selectionStatus.VerticalAlignment = VerticalAlignment.Center;
+        selectionStatus.Visibility = Visibility.Collapsed;
+        libraryTools.Children.Add(selectionRemove);
+        libraryTools.Children.Add(selectionStatus);
         Grid.SetColumn(libraryTools, 2);
         header.Children.Add(libraryTools);
         Grid.SetColumn(scopePicker, 1);
@@ -81,14 +95,14 @@ internal sealed partial class MainWindow
         search.TextChanged += (_, _) =>
         {
             searchDelay.Stop();
-            if (currentPage == Page.Library) searchDelay.Start();
+            if (IsLibraryPage(currentPage)) searchDelay.Start();
             else libraryCardsDirty = true;
         };
         searchDelay.Tick += (_, _) =>
         {
             searchDelay.Stop();
             RefreshCards();
-            if (currentPage == Page.Library) ScrollTo(0);
+            if (IsLibraryPage(currentPage)) ScrollTo(0);
         };
         libraryUpdateDelay.Tick += (_, _) =>
         {
@@ -106,8 +120,17 @@ internal sealed partial class MainWindow
         gallery.Children.Add(filters);
         gallery.Children.Add(tiles);
         gallery.Children.Add(noResults);
-        gallery.Loaded += (_, _) => QueueLibraryViewport();
-        gallery.Unloaded += (_, _) => ClearLibraryTiles();
+        gallery.Loaded += (_, _) =>
+        {
+            libraryViewportAttempts = 0;
+            QueueLibraryViewport();
+        };
+        gallery.Unloaded += (_, _) =>
+        {
+            // Re-rendering the library removes and re-adds the same gallery. Do not
+            // discard the tiles the new render just laid out; page changes still clear.
+            if (!IsLibraryPage(currentPage)) ClearLibraryTiles();
+        };
         gallery.SizeChanged += (_, args) =>
         {
             if (args.NewSize.Width != args.PreviousSize.Width) QueueLibraryViewport();
@@ -180,6 +203,9 @@ internal sealed partial class MainWindow
             item.Click += async (_, _) => await Execute(() => PickSources(single));
             menu.Items.Add(item);
         }
+        var steam = new MenuFlyoutItem { Text = "导入 Steam 游戏", FontFamily = Typeface };
+        steam.Click += async (_, _) => await Execute(PickSteamGames);
+        menu.Items.Add(steam);
         return menu;
     }
 
@@ -215,7 +241,7 @@ internal sealed partial class MainWindow
     private void RefreshCards()
     {
         libraryCardsDirty = true;
-        if (currentPage != Page.Library) return;
+        if (!IsLibraryPage(currentPage)) return;
         libraryCardsDirty = false;
         var entries = (settings.Members ?? []).DistinctBy(item => item.Folder, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(item => item.Folder, StringComparer.OrdinalIgnoreCase);
@@ -251,16 +277,22 @@ internal sealed partial class MainWindow
         if (selectedScope is not null && !settings.Sources.Any(source => source.Covers(game.Folder) &&
             (source.Single ? selectedScope.Length == 0 : string.Equals(source.Path, selectedScope, StringComparison.OrdinalIgnoreCase))))
             return false;
-        if (filter.SelectedIndex == 1 && game.Locations.Count < 2 ||
-            filter.SelectedIndex == 2 && game.Locations.Any(location => location.CanBackup)) return false;
+        if (filter.SelectedIndex == 1 && game.Locations.Count < 2) return false;
+        if (filter.SelectedIndex == 2 && game.Locations.Count > 0 && game.Locations.All(location => location.CanBackup))
+            return false;
         var query = search.Text.Trim();
-        return query.Length == 0 || new[] { DisplayTitle(game), game.Title, game.Engine, game.Folder }
-            .Concat(game.Locations.Select(location => location.Path)).Any(value => value.Contains(query, StringComparison.OrdinalIgnoreCase));
+        return query.Length == 0 || new[]
+            {
+                DisplayTitle(game), game.Title, game.Engine, game.Folder,
+                GameDetails(game)?.Publisher ?? game.LocalCompany,
+            }
+            .Concat(game.Locations.Select(location => location.Path))
+            .Any(value => value is not null && value.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     private void UpdateLibraryTile(Game game)
     {
-        if (currentPage != Page.Library)
+        if (!IsLibraryPage(currentPage))
         {
             libraryCardsDirty = true;
             return;
@@ -275,6 +307,10 @@ internal sealed partial class MainWindow
             AutomationProperties.SetName(tile.Face, title);
             ToolTipService.SetToolTip(tile.Face, title);
         }
+        var state = SaveStateText(game);
+        if (tile.State.Text != state) tile.State.Text = state;
+        tile.MetadataBadge.Visibility = unmatchedMetadata.Contains(game.Folder) && GameDetails(game) is null
+            ? Visibility.Visible : Visibility.Collapsed;
         var coverKey = GameDetails(game)?.CardCover;
         var coverPath = Metadata.ImagePath(game, coverKey);
         if (tile.CoverPath == coverPath) return;
@@ -283,6 +319,19 @@ internal sealed partial class MainWindow
         tile.Content.Children.Insert(0, cover);
         libraryTiles[game.Folder] = tile with { Cover = cover, CoverPath = coverPath };
     }
+
+    private static string SaveStateText(Game game) => game.Locations.Count switch
+    {
+        0 => "位置待确认",
+        > 1 => $"{game.Locations.Count} 个位置",
+        _ => game.Locations[0].State switch
+        {
+            SaveState.Available => "已有存档",
+            SaveState.Review => "待确认",
+            SaveState.Unreadable => "无法读取",
+            _ => "未见存档",
+        },
+    };
 
     private static Border SteamBadge()
     {
@@ -320,11 +369,20 @@ internal sealed partial class MainWindow
 
     private void QueueLibraryViewport()
     {
-        if (currentPage != Page.Library || libraryViewportQueued) return;
+        if (!IsLibraryPage(currentPage)) { libraryViewportAttempts = 0; return; }
+        if (libraryViewportQueued) return;
         libraryViewportQueued = DispatcherQueue.TryEnqueue(() =>
         {
             libraryViewportQueued = false;
-            if (!closing && currentPage == Page.Library && gallery.IsLoaded) LayoutLibraryViewport();
+            if (closing || !IsLibraryPage(currentPage)) { libraryViewportAttempts = 0; return; }
+            if (!gallery.IsLoaded || gallery.ActualWidth <= 0)
+            {
+                if (libraryViewportAttempts++ < 8) QueueLibraryViewport();
+                else libraryViewportAttempts = 0;
+                return;
+            }
+            libraryViewportAttempts = 0;
+            LayoutLibraryViewport();
         });
     }
 
@@ -333,7 +391,10 @@ internal sealed partial class MainWindow
         const double gap = 10;
         var width = gallery.ActualWidth;
         if (width <= 0) return;
-        int columns = Math.Clamp((int)((width + gap) / 155), 1, 10);
+        // Keep the original 7-column default-window size. Once the window is
+        // genuinely wide, switch to the larger 178px cards and fill the width.
+        var target = width >= 1800 ? 188 : 155;
+        int columns = Math.Clamp((int)((width + gap) / target), 1, 40);
         double cellWidth = (width - gap * (columns - 1)) / columns;
         double cardWidth = Math.Min(178, cellWidth);
         double coverHeight = Math.Round(cardWidth * 1.38);
@@ -394,15 +455,24 @@ internal sealed partial class MainWindow
         var coverKey = GameDetails(game)?.CardCover;
         var cover = TaggedCover(game, coverKey, coverHeight, includeSteam: true);
         surface.Children.Add(cover);
+        var missingMetadata = new Border
+        {
+            Child = Label("未匹配到元数据", 11, bold: true),
+            Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(232, 132, 35, 30)),
+            CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2, 6, 2),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(6, 0, 0, 6), IsHitTestVisible = false,
+            Visibility = unmatchedMetadata.Contains(game.Folder) && GameDetails(game) is null
+                ? Visibility.Visible : Visibility.Collapsed,
+        };
+        cover.Children.Add(missingMetadata);
         var title = Label(DisplayTitle(game), 15);
         title.Margin = new Thickness(10, 8, 10, 0);
         title.MaxLines = 1;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         Grid.SetRow(title, 1);
         surface.Children.Add(title);
-        var state = Label(game.Locations.Count switch { 0 => "位置待确认", > 1 => $"{game.Locations.Count} 个位置",
-            _ => game.Locations[0].State switch { SaveState.Available => "已有存档", SaveState.Review => "待确认",
-                SaveState.Unreadable => "无法读取", _ => "未见存档" } }, 12, muted: true);
+        var state = Label(SaveStateText(game), 12, muted: true);
         state.Margin = new Thickness(10, 0, 73, 0);
         state.MaxLines = 1;
         state.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -412,10 +482,20 @@ internal sealed partial class MainWindow
         face.Content = surface;
         AutomationProperties.SetName(face, DisplayTitle(game));
         ToolTipService.SetToolTip(face, DisplayTitle(game));
+        var selection = new Border
+        {
+            BorderBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 196, 43, 28)),
+            BorderThickness = new Thickness(3),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(36, 196, 43, 28)),
+            IsHitTestVisible = false,
+            Visibility = selectedGames.Contains(game.Folder) ? Visibility.Visible : Visibility.Collapsed,
+        };
         face.Click += (_, _) =>
         {
             if (busy) return;
-            OpenGameDetails(game);
+            if (libraryManageMode) ToggleGameSelection(game, selection);
+            else OpenGameDetails(game);
         };
         tile.Children.Add(face);
 
@@ -428,8 +508,85 @@ internal sealed partial class MainWindow
         shortcuts.Margin = new Thickness(0, 0, 5, 5);
         shortcuts.HorizontalAlignment = HorizontalAlignment.Right;
         shortcuts.VerticalAlignment = VerticalAlignment.Bottom;
+        shortcuts.Visibility = libraryManageMode ? Visibility.Collapsed : Visibility.Visible;
         tile.Children.Add(shortcuts);
-        return new(tile, face, surface, cover, title, Metadata.ImagePath(game, coverKey));
+        tile.Children.Add(selection);
+        return new(tile, face, surface, cover, title, state, Metadata.ImagePath(game, coverKey), selection, missingMetadata);
+    }
+
+    private bool IsManagementPage => currentPage is Page.Recent or Page.Favorites or Page.Completed;
+
+    private Task ToggleLibraryManage()
+    {
+        if (!IsManagementPage) return Task.CompletedTask;
+        libraryManageMode = !libraryManageMode;
+        selectedGames.Clear();
+        manageGames.Content = libraryManageMode ? "完成" : "管理";
+        selectionRemove.Visibility = libraryManageMode ? Visibility.Visible : Visibility.Collapsed;
+        selectionStatus.Visibility = libraryManageMode ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSelectionStatus();
+        ClearLibraryTiles();
+        QueueLibraryViewport();
+        return Task.CompletedTask;
+    }
+
+    private void EndLibraryManage()
+    {
+        if (!libraryManageMode) return;
+        libraryManageMode = false;
+        selectedGames.Clear();
+        manageGames.Content = "管理";
+        selectionRemove.Visibility = Visibility.Collapsed;
+        selectionStatus.Visibility = Visibility.Collapsed;
+        ClearLibraryTiles();
+    }
+
+    private void ToggleGameSelection(Game game, Border selection)
+    {
+        if (selectedGames.Remove(game.Folder)) selection.Visibility = Visibility.Collapsed;
+        else
+        {
+            selectedGames.Add(game.Folder);
+            selection.Visibility = Visibility.Visible;
+        }
+        UpdateSelectionStatus();
+    }
+
+    private void UpdateSelectionStatus()
+    {
+        selectionStatus.Text = selectedGames.Count == 0 ? "点选要移除的游戏" : $"已选 {selectedGames.Count} 款";
+        selectionRemove.IsEnabled = selectedGames.Count > 0;
+    }
+
+    private Task RemoveSelectedGames()
+    {
+        if (!IsManagementPage || selectedGames.Count == 0) return Task.CompletedTask;
+        var folders = selectedGames.ToArray();
+        var view = libraryView;
+        settings = Settings.Update(latest =>
+        {
+            foreach (var folder in folders)
+            {
+                latest = view switch
+                {
+                    LibraryViewKind.Favorites => latest.SetGameMark(folder, LibraryViewKind.Favorites, false),
+                    LibraryViewKind.Completed => latest.SetGameMark(folder, LibraryViewKind.Completed, false),
+                    LibraryViewKind.Recent => latest.HideRecent(folder),
+                    _ => latest,
+                };
+            }
+            return latest;
+        });
+        var count = folders.Length;
+        EndLibraryManage();
+        RefreshCards();
+        Notify(view switch
+        {
+            LibraryViewKind.Favorites => $"已取消收藏 {count} 款游戏。",
+            LibraryViewKind.Completed => $"已取消通关标记 {count} 款游戏。",
+            _ => $"已从最近在玩移除 {count} 款游戏。",
+        }, InfoBarSeverity.Success);
+        return Task.CompletedTask;
     }
 
     private Button SaveFolderButton(Game game, bool compact = false)
@@ -461,11 +618,12 @@ internal sealed partial class MainWindow
 
     private void ReturnFromGame()
     {
-        currentPage = detailsFromHome ? Page.Home : Page.Library;
+        currentPage = detailsOriginPage;
+        detailsOriginPage = Page.Library;
         notice.IsOpen = false;
         Render();
-        focusReturningTile = !detailsFromHome;
-        ScrollTo(detailsFromHome ? 0 : libraryOffset);
+        focusReturningTile = IsLibraryPage(currentPage);
+        ScrollTo(IsLibraryPage(currentPage) ? libraryOffset : 0);
     }
 
     private void ScrollTo(double offset)

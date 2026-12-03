@@ -45,14 +45,15 @@ SkiaSharp 的原生库可能包含额外的第三方代码，完整列表以 Ski
 
 ## 来源图标与名称
 
-winui/Assets/Providers/ 下的 Cn、Inari、Kun、Steam、TouchGal、Vn、Ym 图标用于标识对应的元数据来源，分别属于其服务提供方。图标不适用 GPL-3.0；Aokaro 与这些服务没有隶属或背书关系。
+winui/Assets/Providers/ 下的 Cn、Steam、TouchGal、Vn、Ym 图标用于标识对应的元数据来源，分别属于其服务提供方。图标不适用 GPL-3.0；Aokaro 与这些服务没有隶属或背书关系。
 
-月幕Galgame（YmGal）、VNDB、CnGal、稻荷GAL、鲲Galgame、Steam、TouchGal 等名称和商标归各自权利人所有。代码中出现的名称仅用于说明数据来源和兼容性。
+月幕Galgame（YmGal）、VNDB、CnGal、Steam、TouchGal 等名称和商标归各自权利人所有。代码中出现的名称仅用于说明数据来源和兼容性。
 
 ## 游戏素材与元数据
 
 - 游戏封面、背景、角色图、简介、会社和类型信息由各来源 API 返回，版权归游戏发行商、开发商或原权利人所有。
 - Aokaro 不随源码分发游戏本体、立绘、音乐、存档或破解补丁；运行时下载的封面仅缓存在本机供界面展示。
+- 用户自行上传的封面、背景和角色图片由用户提供，Aokaro 仅在本机保存和展示。
 - 用户应遵守所在地区法律和各来源的服务条款；不要用本工具批量抓取、再分发或商业利用受版权保护的内容。
 - 截图 docs/assets/ 中的游戏画面和封面仅用于介绍 Aokaro 的功能，版权归各自权利人所有。
 

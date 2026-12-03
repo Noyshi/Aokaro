@@ -18,16 +18,28 @@ internal sealed partial class MainWindow
     private readonly SemaphoreSlim metadataGate = new(1, 1);
     private readonly CancellationTokenSource metadataLifetime = new();
     private bool fetchingMetadata;
+    private TaskCompletionSource<bool>? metadataIdle;
     private bool optimizingArtwork;
     private string? homeSelection;
+    private FrameworkElement? homeScrim;
+    private FrameworkElement? homeScene;
     private Action<Game>? homeRefresh;
     private Action? homePlaybackChanged;
+    private readonly HashSet<string> artworkRepairTried = new(StringComparer.OrdinalIgnoreCase);
 
     private GameMetadata? CachedDetails(Game game)
     {
         if (!metadata.TryGetValue(game.Folder, out var data))
             metadata[game.Folder] = data = Metadata.Read(game);
         return data;
+    }
+
+    private bool NeedsArtworkRepair(Game game)
+    {
+        var data = CachedDetails(game);
+        return data is { Cover: null, Banner: null, ArtworkVersion: 0 } &&
+            string.Equals(data.Source, "VNDB", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrEmpty(data.Page);
     }
 
     private string LocalTitle(Game game) =>
@@ -39,11 +51,24 @@ internal sealed partial class MainWindow
         if (settings.CustomizationFor(game.Folder) is not { } edits) return original;
         var data = original ?? new GameMetadata(LocalTitle(game), "", "", "", null, []);
         bool hasCustomCover = edits.Cover is not null && Metadata.ImagePath(game, edits.Cover) is not null;
+        bool hasCustomBanner = edits.Banner is not null && Metadata.ImagePath(game, edits.Banner) is not null;
+        var characters = edits.Characters is { } custom
+            ? custom.Where(character => !string.IsNullOrWhiteSpace(character.Name))
+                .Select(character => character with
+                {
+                    Name = character.Name.Trim(),
+                    Description = character.Description ?? "",
+                    Image = character.Image is not null && Metadata.ImagePath(game, character.Image) is not null
+                        ? character.Image : null,
+                }).ToArray()
+            : data.Characters;
         return data with
         {
             Title = edits.Title ?? data.Title,
             Description = edits.Description ?? data.Description,
             Cover = hasCustomCover ? edits.Cover : data.Cover,
+            Banner = hasCustomBanner ? edits.Banner : data.Banner,
+            Characters = characters,
             ArtworkVersion = hasCustomCover ? Math.Max(2, data.ArtworkVersion) : data.ArtworkVersion,
             CoverSource = hasCustomCover ? null : data.CoverSource,
             DescriptionSource = edits.Description is not null ? null : data.DescriptionSource,
@@ -78,7 +103,7 @@ internal sealed partial class MainWindow
                         return;
                     }
                     frame.Background = placeholderBackground;
-                    frame.Child = Placeholder();
+                    frame.Child = Placeholder(height);
                 };
             }
             else
@@ -88,18 +113,52 @@ internal sealed partial class MainWindow
                 image.ImageFailed += async (_, _) =>
                 {
                     if (await WebpDisplayFallback(path, (int)height * 2) is { } fallback) image.Source = fallback;
-                    else frame.Child = Placeholder();
+                    else frame.Child = Placeholder(height);
                 };
                 frame.Child = image;
             }
         }
-        else frame.Child = Placeholder();
+        else frame.Child = Placeholder(height);
         return frame;
+    }
 
-        static FrameworkElement Placeholder() => new FontIcon
+    private static ImageSource? placeholderLogo;
+
+    internal static FrameworkElement HomePlaceholder()
+    {
+        var logo = new Image
         {
-            Glyph = "\uE790", FontSize = 26, Opacity = .55,
-            FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"],
+            Source = placeholderLogo ??= EmbeddedAssets.Image("Aokaro.png", 192),
+            Stretch = Stretch.Uniform,
+            Width = 120,
+            Height = 120,
+            Margin = new Thickness(0, 0, 72, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = .92,
+        };
+        return new Grid
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+            Children = { logo },
+        };
+    }
+
+    private static FrameworkElement Placeholder(double height)
+    {
+        var logo = new Image
+        {
+            Source = placeholderLogo ??= EmbeddedAssets.Image("Aokaro.png", 192),
+            Stretch = Stretch.Uniform,
+            Width = Math.Clamp(height * .36, 32, 92),
+            Height = Math.Clamp(height * .36, 32, 92),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        return new Grid
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+            Children = { logo },
         };
     }
 
@@ -144,7 +203,7 @@ internal sealed partial class MainWindow
         var scene = new Grid { RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 24, 31, 42)) };
         scene.Children.Add(background);
-        scene.Children.Add((FrameworkElement)XamlReader.Load("""
+        var scrim = (FrameworkElement)XamlReader.Load("""
             <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">
                 <Grid.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.38">
@@ -162,7 +221,10 @@ internal sealed partial class MainWindow
                     </Grid.Background>
                 </Grid>
             </Grid>
-            """));
+            """);
+        scene.Children.Add(scrim);
+        homeScrim = scrim;
+        homeScene = scene;
         var foreground = new Grid { RowSpacing = 10 };
         foreground.RowDefinitions.Add(new RowDefinition());
         foreground.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -182,6 +244,7 @@ internal sealed partial class MainWindow
     private void UpdateGameView(Game game)
     {
         UpdateLibraryTile(game);
+        if (IsLibraryPage(currentPage)) RefreshCards();
         homeRefresh?.Invoke(game);
         if (currentPage == Page.Game && string.Equals(selectedPath, game.Folder, StringComparison.OrdinalIgnoreCase))
         {
@@ -201,8 +264,8 @@ internal sealed partial class MainWindow
 
     private void OpenGameDetails(Game game, bool fromHome = false)
     {
-        if (currentPage == Page.Library) libraryOffset = detailScroll.VerticalOffset;
-        detailsFromHome = fromHome;
+        if (IsLibraryPage(currentPage)) libraryOffset = detailScroll.VerticalOffset;
+        detailsOriginPage = fromHome ? Page.Home : currentPage;
         selectedPath = game.Folder;
         currentPage = Page.Game;
         notice.IsOpen = false;
@@ -211,47 +274,178 @@ internal sealed partial class MainWindow
         back.Focus(FocusState.Programmatic);
     }
 
+    private FrameworkElement GameHero(Game game)
+    {
+        var data = GameDetails(game);
+        var entry = settings.EntryFor(game.Folder);
+        var work = new Grid { ColumnSpacing = 18 };
+        work.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var cover = Artwork(game, data?.CardCover, 232, "作品封面");
+        cover.Width = 164;
+        cover.VerticalAlignment = VerticalAlignment.Top;
+        work.Children.Add(cover);
+        var info = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        info.Children.Add(Label(DisplayTitle(game), 28, bold: true));
+        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        Chip(chips, game.Engine);
+        if (data?.Publisher is { Length: > 0 } publisher) Chip(chips, publisher);
+        if (entry?.Favorite == true) Chip(chips, "已收藏");
+        if (entry?.Completed == true) Chip(chips, "已通关");
+        if (data?.Source is { Length: > 0 } source) Chip(chips, source);
+        info.Children.Add(chips);
+        info.Children.Add(Label(PlaySummary(game), 14, muted: true));
+        info.Children.Add(PathLabel(game.Folder));
+        info.Children.Add(Actions(
+            Action("启动游戏", () => LaunchGame(game), accent: true),
+            Action("游戏目录", () => Open(game.Folder)), SaveFolderButton(game), MatchMetadataButton(game),
+            Action(Metadata.IsLocked(game) ? "解锁元数据" : "锁定元数据",
+                () => ToggleMetadataLock(game), enabled: CachedDetails(game) is not null)));
+        Grid.SetColumn(info, 1);
+        work.Children.Add(info);
+        return Card(work);
+    }
+
+    private static void Chip(StackPanel row, string text)
+    {
+        row.Children.Add(new Border
+        {
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(9, 4, 9, 4),
+            Child = Label(text, 12),
+        });
+    }
+
+    private FrameworkElement GameFacts(Game game)
+    {
+        var data = GameDetails(game);
+        var entry = settings.EntryFor(game.Folder);
+        var play = settings.PlayRecordFor(game.Folder);
+        var active = playSessions.GetValueOrDefault(game.Folder);
+        long seconds = play.Seconds + (long)(active?.Elapsed.TotalSeconds ?? 0);
+        var rows = new (string Name, string Value)[]
+        {
+            ("发行商", data?.Publisher is { Length: > 0 } publisher ? publisher : (game.LocalCompany ?? "—")),
+            ("引擎", game.Engine),
+            ("添加时间", entry?.AddedAt is { } added ? added.ToLocalTime().ToString("yyyy-MM-dd") : "—"),
+            ("最近游玩", play.LastPlayed is { } last ? last.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—"),
+            ("总时长", Duration(seconds)),
+            ("启动次数", play.Launches + " 次"),
+            ("收藏", entry?.Favorite == true ? "是" : "否"),
+            ("通关", entry?.Completed == true ? "是" : "否"),
+        };
+        var table = new Grid { ColumnSpacing = 20, RowSpacing = 7, HorizontalAlignment = HorizontalAlignment.Stretch };
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int index = 0; index < rows.Length; index++)
+        {
+            if (index % 2 == 0) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            int column = index % 2 * 2;
+            var name = Label(rows[index].Name, 13, muted: true);
+            var value = Label(rows[index].Value, 14);
+            Grid.SetColumn(name, column);
+            Grid.SetColumn(value, column + 1);
+            Grid.SetRow(name, index / 2);
+            Grid.SetRow(value, index / 2);
+            table.Children.Add(name);
+            table.Children.Add(value);
+        }
+        var marks = Actions(
+            Action(entry?.Favorite == true ? "取消收藏" : "加入收藏", () => ToggleMark(game, LibraryViewKind.Favorites)),
+            Action(entry?.Completed == true ? "取消通关" : "标记通关", () => ToggleMark(game, LibraryViewKind.Completed)));
+        return Card(Group(Actions(Label("资料概览", 20, bold: true), marks), table));
+    }
+
+    private Task ToggleMark(Game game, LibraryViewKind mark)
+    {
+        settings = Settings.Update(latest => latest.ToggleGameMark(game.Folder, mark));
+        RefreshCards();
+        Render();
+        return Task.CompletedTask;
+    }
+
+    private FrameworkElement GameSaves(Game game)
+    {
+        var slots = Group();
+        if (game.Locations.Count == 0)
+            slots.Children.Add(Label("尚未识别到存档位置。可以手动添加，或在游戏目录中确认存档文件夹。", 14, muted: true));
+        foreach (var location in game.Locations) slots.Children.Add(LocationCard(game, location));
+        var add = Action("添加位置", async () =>
+        {
+            var path = await PickFolder(game.Folder);
+            if (path is null) return;
+            settings = Settings.Update(latest =>
+            {
+                latest.Manual.TryGetValue(game.Folder, out var paths);
+                latest.Manual[game.Folder] = (paths ?? []).Append(path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                return latest;
+            });
+            await RefreshLibrary();
+        });
+        var header = Actions(Label("存档位置", 20, bold: true), Label(game.Locations.Count + " 个", 13, muted: true), add);
+        return Card(Group(header, slots));
+    }
+
     private void RenderGameMetadata(Game game)
     {
         var data = GameDetails(game);
-        var edit = Action("修改数据", () => EditGameDetails(game));
-        var heading = Actions(Label("作品元数据", 20, bold: true), edit);
+        bool customized = settings.CustomizationFor(game.Folder) is not null;
+        var edit = Action(customized ? "编辑自定义资料" : "自定义资料", () => EditGameDetails(game));
+        var heading = Actions(Label(customized ? "作品资料 · 自定义" : "作品资料", 20, bold: true), edit);
         if (data is null)
         {
             detail.Children.Add(Card(Group(heading, Label("暂无作品简介", 14, muted: true))));
             return;
         }
         var about = Group(heading);
-        if (data.CardCover is not null)
+        if (customized) about.Children.Add(Label("名称、简介、封面和角色可以使用你自己的资料。", 12, muted: true));
+        if (data.Description is { Length: > 0 } description)
         {
-            var cover = Artwork(game, data.CardCover, 168, "作品封面");
-            cover.Width = 240;
-            cover.HorizontalAlignment = HorizontalAlignment.Left;
-            about.Children.Add(cover);
+            about.Children.Add(Label("简介", 17, bold: true));
+            about.Children.Add(Label(description, 15));
         }
-        if (data.Description.Length > 0) about.Children.Add(Label(data.Description, 15));
+        var links = Actions();
         if (Uri.TryCreate(data.Page, UriKind.Absolute, out var source) && source.Scheme == "https")
-            about.Children.Add(new HyperlinkButton { Content = data.Source, NavigateUri = source, FontFamily = Typeface });
+            links.Children.Add(new HyperlinkButton
+            {
+                Content = data.Source is { Length: > 0 } name ? "在 " + name + " 查看来源" : "查看来源",
+                NavigateUri = source, FontFamily = Typeface,
+            });
+        if (links.Children.Count > 0) about.Children.Add(links);
+        var attribution = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 0) };
         if (data.CoverSource is { } coverSource)
-            about.Children.Add(Label("封面来源 · " + coverSource, 12, muted: true));
+            attribution.Children.Add(Label("封面来源 · " + coverSource, 12, muted: true));
         if (data.DescriptionSource is { } descriptionSource)
-            about.Children.Add(Label("简介来源 · " + descriptionSource, 12, muted: true));
+            attribution.Children.Add(Label("简介来源 · " + descriptionSource, 12, muted: true));
+        if (attribution.Children.Count > 0) about.Children.Add(attribution);
         if (data.Characters.Length > 0)
         {
-            about.Children.Add(Label("主要角色", 18, bold: true));
+            about.Children.Add(Label("主要角色 · " + data.Characters.Length, 18, bold: true));
             foreach (var character in data.Characters)
             {
-                var description = Group(Label(character.Name, 16, bold: true), Label(character.Description, 14));
-                var portrait = Artwork(game, character.Image, 112, character.Name);
-                portrait.Width = 84;
+                var text = Group(Label(character.Name, 16, bold: true));
+                if (character.Description is { Length: > 0 } characterDescription)
+                    text.Children.Add(Label(characterDescription, 14));
+                text.VerticalAlignment = VerticalAlignment.Center;
+                var portrait = Artwork(game, character.Image, 96, character.Name);
+                portrait.Width = 68;
                 portrait.HorizontalAlignment = HorizontalAlignment.Left;
                 var row = new Grid { ColumnSpacing = 12 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.Children.Add(portrait);
-                Grid.SetColumn(description, 1);
-                row.Children.Add(description);
-                about.Children.Add(row);
+                Grid.SetColumn(text, 1);
+                row.Children.Add(text);
+                about.Children.Add(new Border
+                {
+                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10),
+                    Child = row,
+                });
             }
         }
         detail.Children.Add(Card(about));
@@ -352,23 +546,20 @@ internal sealed partial class MainWindow
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new IOException("元数据请求超时。"); }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
         if (closing || busy || currentPage != Page.Game || selectedPath != game.Folder || Metadata.IsLocked(game)) return;
-        var fallback = (Equals(method.SelectedItem, "稻荷GAL") ||
-            ByLink() && Uri.TryCreate(value, UriKind.Absolute, out var original) && original.Host == "inarigal.com") &&
-            result.Source == Metadata.KunSource;
         var summary = $"{DisplayTitle(game)} ⇢ {result.Title}（{result.Source}）";
         var confirm = new ContentDialog
         {
             XamlRoot = layout.XamlRoot, FontFamily = Typeface, Title = "确认作品",
-            Content = Group(Label(summary, 15), fallback
-                ? Label("稻荷 GAL 限制了这条详情，以下为鲲 Galgame 的同一作品。", 13, muted: true)
-                : new TextBlock { Visibility = Visibility.Collapsed }),
+            Content = Group(Label(summary, 15)),
             PrimaryButtonText = "保存元数据", CloseButtonText = "取消",
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
-        await metadataGate.WaitAsync(cancellation);
         var status = "已取消或获取失败";
+        var gateHeld = false;
         try
         {
+            await metadataGate.WaitAsync(cancellation);
+            gateHeld = true;
             if (Metadata.IsLocked(game) ||
                 !(settings.Members ?? []).Any(member => member.Folder.Equals(game.Folder, StringComparison.OrdinalIgnoreCase))) return;
             using var job = StartMetadataJob();
@@ -384,14 +575,21 @@ internal sealed partial class MainWindow
         finally
         {
             try { if (!closing && downloadingFolder == game.Folder) EndDownload(game, status); }
-            finally { metadataGate.Release(); }
+            finally { if (gateHeld) metadataGate.Release(); }
         }
     }
 
     private async Task FetchNewMetadata()
     {
-        if (fetchingMetadata || (requestedMetadata.Count == 0 && forcedMetadata.Count == 0)) return;
+        if (fetchingMetadata) return;
+        if (requestedMetadata.Count == 0 && forcedMetadata.Count == 0)
+        {
+            foreach (var game in scan.Games)
+                if (NeedsArtworkRepair(game)) requestedMetadata.Add(game.Folder);
+        }
+        if (requestedMetadata.Count == 0 && forcedMetadata.Count == 0) return;
         fetchingMetadata = true;
+        metadataIdle = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancellation = metadataLifetime.Token;
         try
         {
@@ -404,16 +602,22 @@ internal sealed partial class MainWindow
                 if (game is null) break;
                 var force = forcedMetadata.Remove(game.Folder);
                 requestedMetadata.Remove(game.Folder);
-                await metadataGate.WaitAsync(cancellation);
                 var status = "未匹配";
+                var attempted = false;
+                var gateHeld = false;
                 try
                 {
+                    await metadataGate.WaitAsync(cancellation);
+                    gateHeld = true;
                     if (Metadata.IsLocked(game) ||
                         !(settings.Members ?? []).Any(member => member.Folder.Equals(game.Folder, StringComparison.OrdinalIgnoreCase))) continue;
                     sources = Metadata.EnabledProviders(settings);
-                    if (sources.Length == 0 || !force && CachedDetails(game) is not null) continue;
                     var existing = CachedDetails(game);
+                    var repair = NeedsArtworkRepair(game);
+                    if (sources.Length == 0 || !force && existing is not null && !repair) continue;
+                    if (repair && !force && !artworkRepairTried.Add(game.Folder)) continue;
                     using var job = StartMetadataJob();
+                    attempted = true;
                     var progress = BeginDownload(game);
                     var coverReady = PublishCoverWhenReady(game, job);
                     bool mix = settings.MixMetadataSources;
@@ -434,8 +638,21 @@ internal sealed partial class MainWindow
                 { status = "获取或保存元数据失败"; }
                 finally
                 {
-                    try { if (!closing && downloadingFolder == game.Folder) EndDownload(game, status); }
-                    finally { metadataGate.Release(); }
+                    try
+                    {
+                        if (!closing && downloadingFolder == game.Folder) EndDownload(game, status);
+                        if (!closing)
+                        {
+                            if (attempted)
+                            {
+                                if (status == "已保存") unmatchedMetadata.Remove(game.Folder);
+                                else if (status is "未匹配" or "获取或保存元数据失败" or "已取消或超时")
+                                    unmatchedMetadata.Add(game.Folder);
+                            }
+                            UpdateLibraryTile(game);
+                        }
+                    }
+                    finally { if (gateHeld) metadataGate.Release(); }
                 }
             }
         }
@@ -443,6 +660,9 @@ internal sealed partial class MainWindow
         finally
         {
             fetchingMetadata = false;
+            var idle = metadataIdle;
+            metadataIdle = null;
+            idle?.TrySetResult(true);
         }
     }
 
@@ -455,9 +675,11 @@ internal sealed partial class MainWindow
         {
             foreach (var game in scan.Games)
             {
-                await metadataGate.WaitAsync(token);
+                var gateHeld = false;
                 try
                 {
+                    await metadataGate.WaitAsync(token);
+                    gateHeld = true;
                     if (!(settings.Members ?? []).Any(member => member.Folder.Equals(game.Folder, StringComparison.OrdinalIgnoreCase)))
                         continue;
                     var optimized = await Task.Run(() => Metadata.OptimizeCachedArtwork(game, token), token);
@@ -467,7 +689,7 @@ internal sealed partial class MainWindow
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                     InvalidOperationException or System.Runtime.InteropServices.COMException) { }
-                finally { metadataGate.Release(); }
+                finally { if (gateHeld) metadataGate.Release(); }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

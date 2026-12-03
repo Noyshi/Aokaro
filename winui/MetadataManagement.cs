@@ -28,16 +28,12 @@ internal sealed partial class MainWindow
         try
         {
             var removed = Array.Empty<string>();
-            var customCovers = new Dictionary<string, string>();
             settings = Settings.Update(latest =>
             {
                 var next = update(latest);
                 var retained = (next.Members ?? []).Select(item => item.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 removed = (latest.Members ?? []).Select(item => item.Folder).Where(path => !retained.Contains(path)).ToArray();
-                if (!deleteCache) return next;
-                foreach (var path in removed)
-                    if (latest.CustomizationFor(path)?.Cover is { } cover) customCovers[path] = cover;
-                return next.DropCustomizations(removed);
+                return deleteCache ? next.DropCustomizations(removed) : next;
             });
             try
             {
@@ -51,7 +47,7 @@ internal sealed partial class MainWindow
                     await Task.Run(() =>
                     {
                         Metadata.DeleteGame(path);
-                        if (customCovers.TryGetValue(path, out var cover)) Metadata.DeleteCustomCover(path, cover);
+                        Metadata.DeleteAllCustomArtwork(path);
                     });
                 }
             }

@@ -12,7 +12,7 @@
     "id": "Aokaro.Desktop",
     "name": "Aokaro",
     "publisher": "Noyshi",
-    "version": "0.5.2",
+    "version": "0.5.15",
     "mainExecutable": "Aokaro.exe",
     "icon": "../Assets/Aokaro.ico"
   },

@@ -17,7 +17,6 @@
   {
     "title": "Hakoniwa Ver1.01",
     "engine": "Hakoniwa",
-    "metadataIds": { "鲲 Galgame": "3859" },
     "locations": [
       {
         "path": "Save",
@@ -56,7 +55,6 @@
   {
     "title": "Sisters Last Day of Summer Simplified Chinese Edition",
     "engine": "ISM",
-    "metadataIds": { "稻荷GAL": "280", "鲲 Galgame": "872" },
     "locations": [
       {
         "path": "$DOC\\Jellyfish\\Sisters ~The Last Day of Summer~",

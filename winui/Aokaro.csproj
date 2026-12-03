@@ -14,7 +14,7 @@
     <PublishSingleFile>false</PublishSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/Aokaro.ico</ApplicationIcon>
-    <Version>0.5.2</Version>
+    <Version>0.5.15</Version>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <AokaroUpdatesEnabled Condition="'$(AokaroUpdatesEnabled)' == ''">false</AokaroUpdatesEnabled>
     <Nullable>enable</Nullable>

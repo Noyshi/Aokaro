@@ -56,8 +56,66 @@ internal static class Steam
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    internal sealed record InstalledGame(string Id, string Name, string Folder);
+
+    internal static InstalledGame[] InstalledGames()
+    {
+        var roots = new HashSet<string>(Compare);
+        try
+        {
+            var steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
+                ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string;
+            var candidates = new[] {
+                steam,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam"),
+            };
+            foreach (var candidate in candidates)
+            {
+                if (string.IsNullOrWhiteSpace(candidate) || !Directory.Exists(candidate)) continue;
+                var source = GameSource.From(candidate, false);
+                roots.UnionWith(source.SteamFolders);
+                var apps = new DirectoryInfo(Path.Combine(candidate, "steamapps"));
+                if (Directory.Exists(Path.Combine(apps.FullName, "common")))
+                    roots.Add(Path.Combine(apps.FullName, "common"));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException) { }
+        var games = new Dictionary<string, InstalledGame>(Compare);
+        foreach (var root in roots)
+        {
+            var apps = new DirectoryInfo(root).Parent;
+            if (apps is null || !Directory.Exists(apps.FullName)) continue;
+            ReadInstalls(apps, (folder, id, name) =>
+            {
+                if (Directory.Exists(folder)) games[folder] = new InstalledGame(id, name, folder);
+            });
+        }
+        return games.Values.OrderBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    private static void ReadInstalls(DirectoryInfo apps, Action<string, string, string> accept)
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(apps.FullName, "appmanifest_*.acf"))
+            {
+                var state = Read(file)?.Children.GetValueOrDefault("AppState");
+                if (state is null || !state.Values.TryGetValue("appid", out var id) || !uint.TryParse(id, out _) ||
+                    !Compare.Equals(Path.GetFileName(file), $"appmanifest_{id}.acf") ||
+                    !state.Values.TryGetValue("installdir", out var dir) || !SafeRelative(dir) ||
+                    !state.Values.TryGetValue("name", out var name) || string.IsNullOrWhiteSpace(name)) continue;
+                accept(Path.Combine(apps.FullName, "common", dir), id, name.Trim());
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException) { }
+    }
+
     internal static GameSource Resolve(GameSource source)
     {
+        if (source.Single) return source;
         var path = new DirectoryInfo(source.Path);
         var apps = Compare.Equals(path.Name, "steamapps") ? path :
             Compare.Equals(path.Name, "common") && Compare.Equals(path.Parent?.Name, "steamapps") ? path.Parent! :

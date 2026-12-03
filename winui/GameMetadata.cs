@@ -31,7 +31,7 @@ internal sealed record GameMetadata(string Title, string Description, string Sou
     public int ArtworkVersion { get; init; }
     public bool PendingArtwork { get; init; }
     internal bool ArtworkComplete => ArtworkVersion > 0 && !PendingArtwork;
-    internal string? CardCover => ArtworkVersion == 0 && Source == Metadata.KunSource ? null : Cover;
+    internal string? CardCover => Cover ?? Banner;
 }
 
 internal sealed record MetadataProgress(string Stage, int Completed, int Total, long Bytes = 0, long? Size = null);
@@ -44,17 +44,13 @@ internal static partial class Metadata
         AutomaticDecompression = DecompressionMethods.All,
     });
 
+    private static readonly string UserAgent = $"Aokaro/{typeof(Metadata).Assembly.GetName().Version?.ToString(3) ?? "0.0"}";
+
     internal static string DirectoryPath
         => MetadataRoot("UserData", "Metadata");
 
-    private static string MetadataRoot(string parent, string leaf)
-    {
-        var data = Settings.DataDirectory;
-        if (string.Equals(Path.GetPathRoot(data), @"D:\", StringComparison.OrdinalIgnoreCase) ||
-            !Directory.Exists(@"D:\"))
-            return Path.Combine(data, parent, leaf);
-        return Path.Combine(@"D:\Aokaro", parent, leaf);
-    }
+    private static string MetadataRoot(string parent, string leaf) =>
+        Path.Combine(Settings.DataDirectory, parent, leaf);
 
     internal static GameMetadata? Read(Game game)
     {
@@ -78,8 +74,8 @@ internal static partial class Metadata
     internal static string? ImagePath(Game game, string? image)
     {
         if (image is null) return null;
-        if (image.StartsWith(CustomCoverPrefix, StringComparison.Ordinal))
-            return CustomCoverPath(game.Folder, image) is { } custom && File.Exists(custom) ? custom : null;
+        if (image.StartsWith(CustomArtworkPrefix, StringComparison.Ordinal))
+            return CustomArtworkPath(game.Folder, image) is { } custom && File.Exists(custom) ? custom : null;
         if (!Regex.IsMatch(image, @"^[0-9A-F]{64}\.(?:jpg|png|webp|avif)$")) return null;
         var path = Path.Combine(Folder(game), image);
         return File.Exists(path) ? path : null;
@@ -119,11 +115,10 @@ internal static partial class Metadata
             return downloaded[url] = (file, portrait);
         }
 
-        bool preferPageCover = data.Source == KunSource && data.CoverSource is null && data.Cover is not null;
         var candidates = (data.Cover is { } primary
             ? new[] { (Url: primary, Source: data.CoverSource ?? data.Source, Portrait: data.PortraitCover) } : [])
-            .Concat(data.CoverAlternatives).OrderByDescending(item => preferPageCover && item.Url == data.Cover)
-            .ThenByDescending(item => item.Portrait).DistinctBy(item => item.Url).ToArray();
+            .Concat(data.CoverAlternatives).OrderByDescending(item => item.Portrait)
+            .DistinctBy(item => item.Url).ToArray();
         (string? File, string? Source, bool? Portrait) selected = default;
         var cachedCover = previous?.Cover is { } oldCover ? ImagePath(game, oldCover) : null;
         bool? oldPortrait = cachedCover is null ? null : CachedArtworkPortrait(cachedCover);
@@ -132,16 +127,14 @@ internal static partial class Metadata
             var (file, portrait) = await Artwork("下载封面", candidate.Url).ConfigureAwait(false);
             if (file is null) continue;
             if (selected.File is null || portrait == true) selected = (file, candidate.Source, portrait);
-            if (portrait == true || preferPageCover && candidate.Url == data.Cover) break;
+            if (portrait == true) break;
         }
-        if (cachedCover is not null && (selected.File is null || !preferPageCover && oldPortrait == true && selected.Portrait != true))
+        if (cachedCover is not null && (selected.File is null || oldPortrait == true && selected.Portrait != true))
             selected = (previous!.Cover, previous.CoverSource ?? previous.Source, oldPortrait);
         completed++;
         var cover = selected.File;
         var coverSource = selected.Source != data.Source ? selected.Source : null;
-        bool hasBannerCandidates = data.Banner is not null || data.BannerAlternatives.Length > 0;
-        var previousBanner = (data.Source != KunSource || hasBannerCandidates) &&
-            previous?.Banner is { } oldBanner && ImagePath(game, oldBanner) is { } bannerPath &&
+        var previousBanner = previous?.Banner is { } oldBanner && ImagePath(game, oldBanner) is { } bannerPath &&
             CachedArtworkPortrait(bannerPath) == false ? oldBanner : null;
         string? PreviousCharacterImage(CharacterMetadata character) =>
             previous?.Characters.FirstOrDefault(item => item.Name == character.Name)?.Image;
@@ -163,8 +156,8 @@ internal static partial class Metadata
         }
 
         string? banner = null;
-        var bannerUrls = new[] { data.Banner }.OfType<string>().Concat(data.BannerAlternatives);
-        if (data.Source != KunSource) bannerUrls = bannerUrls.Concat(candidates.Where(item => !item.Portrait).Select(item => item.Url));
+        var bannerUrls = new[] { data.Banner }.OfType<string>().Concat(data.BannerAlternatives)
+            .Concat(candidates.Where(item => !item.Portrait).Select(item => item.Url));
         foreach (var url in bannerUrls.Distinct().Take(6))
         {
             var image = await Artwork("下载横版背景", url).ConfigureAwait(false);
@@ -173,7 +166,7 @@ internal static partial class Metadata
             break;
         }
         banner ??= previousBanner;
-        if (data.Source != KunSource) banner ??= downloaded.Values.FirstOrDefault(image => image.Portrait == false).File;
+        banner ??= downloaded.Values.FirstOrDefault(image => image.Portrait == false).File;
         completed++;
         var characters = new List<CharacterMetadata>();
         foreach (var character in data.Characters)
@@ -221,19 +214,27 @@ internal static partial class Metadata
         Action<long, long?> progress, Action<byte[]>? inspect = null, bool artwork = false)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsHttps(uri) ||
-            uri.Host is not ("img.m.cn.cname4593.yjs-cdn.com" or "image.kungal.iloveren.link"
-                or "img.kungal.com" or "www.kungal.com" or "store.ymgal.games" or "cdn.ymgal.games"
+            uri.Host is not ("store.ymgal.games" or "cdn.ymgal.games"
                 or "cloud.touchgaloss.com" or "img.touchgalstatic.org" or "touchgal-image.moyu.moe" or "image.touchgal.moyu.moe"
                 or "t.vndb.org" or "s.vndb.org" or "shared.akamai.steamstatic.com" or "shared.fastly.steamstatic.com"
                 or "cdn.akamai.steamstatic.com" or "cdn.cloudflare.steamstatic.com" or "cdn.fastly.steamstatic.com")) return null;
         try
         {
-            var bytes = await Download(uri, 12 << 20, cancellation, progress).ConfigureAwait(false);
+            byte[] bytes;
+            try { bytes = await Download(uri, 12 << 20, cancellation, progress).ConfigureAwait(false); }
+            catch (HttpRequestException)
+            {
+                await Task.Delay(350, cancellation).ConfigureAwait(false);
+                bytes = await Download(uri, 12 << 20, cancellation, progress).ConfigureAwait(false);
+            }
             var extension = ImageExtension(bytes);
             if (extension is null) return null;
             inspect?.Invoke(bytes);
             int longestSide = ArtworkSize(artwork, ArtworkDimensions.Portrait(bytes));
-            var webp = await ArtworkEncoding.ToWebp(bytes, longestSide, cancellation).ConfigureAwait(false);
+            byte[]? webp = null;
+            try { webp = await ArtworkEncoding.ToWebp(bytes, longestSide, cancellation).ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or
+                NotSupportedException or System.Runtime.InteropServices.COMException) { }
             return await WriteArtwork(folder, webp ?? bytes, webp is null ? extension : ".webp", cancellation).ConfigureAwait(false);
         }
         catch (Exception error) when (error is HttpRequestException or IOException ||
@@ -305,7 +306,7 @@ internal static partial class Metadata
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(9));
         using var request = message ?? new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.ParseAdd("Aokaro/0.4");
+        request.Headers.UserAgent.ParseAdd(UserAgent);
         using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

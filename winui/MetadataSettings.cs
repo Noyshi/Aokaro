@@ -231,8 +231,6 @@ internal sealed partial class MainWindow
         "月幕Galgame" => "Ym",
         "VNDB" => "Vn",
         "CnGal" => "Cn",
-        "稻荷GAL" => "Inari",
-        Metadata.KunSource => "Kun",
         Metadata.SteamSource => "Steam",
         Metadata.TouchGalSource => "TouchGal",
         _ => throw new ArgumentOutOfRangeException(nameof(source)),
