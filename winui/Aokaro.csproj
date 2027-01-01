@@ -23,7 +23,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="AokaroUpdatesEnabled" Value="$(AokaroUpdatesEnabled)" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
-    <PackageReference Include="SkiaSharp" Version="4.158.0" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <EmbeddedResource Include="../catalog.json" LogicalName="Aokaro.catalog.json" />
     <None Remove="Assets/Aokaro.png;Assets/Noyshi.jpg;Assets/Support-WeChat.png;Assets/Support-Alipay.jpg;Assets/Discussion-QQ.jpg;Assets/Notices/*" />
     <Content Remove="Assets/Aokaro.ico;Assets/Aokaro.png;Assets/Noyshi.jpg;Assets/Support-WeChat.png;Assets/Support-Alipay.jpg;Assets/Discussion-QQ.jpg;Assets/Notices/*" />
